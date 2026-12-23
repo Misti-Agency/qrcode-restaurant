@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import {
   Building2,
   CheckCircle2,
-  Eye,
   PauseCircle,
   PlusCircle,
   ScrollText,
+  SlidersHorizontal,
 } from "lucide-react";
+import { SalesAnalyticsSection } from "@/components/charts/SalesAnalyticsSection";
+import type { SalesAnalyticsData } from "@/types/analytics";
 
 export interface AdminRestaurantRow {
   id: string;
@@ -39,8 +41,7 @@ interface SuperAdminConsoleProps {
   auditLogs: AdminAuditRow[];
   totalOrdersCount: number;
   totalStaffCount: number;
-  totalRevenue: number;
-  totalTaxCollected: number;
+  platformAnalytics: SalesAnalyticsData;
 }
 
 export function SuperAdminConsole({
@@ -48,8 +49,7 @@ export function SuperAdminConsole({
   auditLogs,
   totalOrdersCount,
   totalStaffCount,
-  totalRevenue,
-  totalTaxCollected,
+  platformAnalytics,
 }: SuperAdminConsoleProps) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -150,39 +150,34 @@ export function SuperAdminConsole({
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
       {/* Platform Overview Counts */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+      <div id="charts" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
           <p className="text-xs font-medium text-slate-500">Total Cafes</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{restaurants.length}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Active / Susp.</p>
+          <p className="text-xs font-medium text-slate-500">Active / Suspended</p>
           <p className="mt-1 text-2xl font-bold text-emerald-600">
             {activeCount}
             <span className="text-sm font-semibold text-red-500"> / {suspendedCount}</span>
           </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total Staff</p>
+          <p className="text-xs font-medium text-slate-500">Active Staff Across Cafes</p>
           <p className="mt-1 text-2xl font-bold text-slate-900">{totalStaffCount}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">All Orders</p>
+          <p className="text-xs font-medium text-slate-500">Total Platform Orders</p>
           <p className="mt-1 text-2xl font-bold text-orange-600">{totalOrdersCount}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Paid Revenue</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            ₹{totalRevenue.toFixed(2)}
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">GST / Tax Saved</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
-            ₹{totalTaxCollected.toFixed(2)}
-          </p>
-        </div>
       </div>
+
+      {/* Live Platform Sales Charts */}
+      <SalesAnalyticsSection
+        title="Platform-Wide Live Sales Chart (All Cafes Combined)"
+        subtitle="Today vs Yesterday vs Monthly revenue across all Misti Orders cafes"
+        data={platformAnalytics}
+      />
 
       {message && (
         <div
@@ -197,11 +192,14 @@ export function SuperAdminConsole({
       )}
 
       {/* Registered Restaurants Full Directory */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <section
+        id="cafes"
+        className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+      >
         <div className="flex items-center gap-2">
           <Building2 className="h-5 w-5 text-slate-700" />
           <h2 className="text-lg font-bold text-slate-900">
-            All Registered Cafes &amp; Restaurants (Full Oversight)
+            All Registered Cafes &amp; Restaurants (Full Oversight &amp; Control)
           </h2>
         </div>
 
@@ -232,7 +230,7 @@ export function SuperAdminConsole({
                   <p className="mt-0.5 font-mono text-xs text-slate-500">
                     /r/{rest.slug} {rest.phone ? `• ${rest.phone}` : ""}
                   </p>
-                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-600">
+                  <div className="mt-2 flex flex-wrap gap-2 text-xs text-slate-600">
                     <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium">
                       Staff: {rest.staffCount}
                     </span>
@@ -253,8 +251,8 @@ export function SuperAdminConsole({
                     href={`/admin/restaurants/${rest.id}`}
                     className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
                   >
-                    <Eye className="h-4 w-4" />
-                    Inspect Full Records
+                    <SlidersHorizontal className="h-4 w-4" />
+                    Charts, Edit &amp; Full Records
                   </Link>
                   <button
                     type="button"
@@ -286,7 +284,10 @@ export function SuperAdminConsole({
       </section>
 
       {/* Onboard New Restaurant */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <section
+        id="add-cafe"
+        className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+      >
         <div className="flex items-center gap-2">
           <PlusCircle className="h-5 w-5 text-orange-600" />
           <h2 className="text-lg font-bold text-slate-900">
@@ -420,7 +421,10 @@ export function SuperAdminConsole({
       </section>
 
       {/* Recent Platform Audit Logs */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+      <section
+        id="audits"
+        className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
+      >
         <div className="flex items-center gap-2">
           <ScrollText className="h-5 w-5 text-slate-700" />
           <h2 className="text-lg font-bold text-slate-900">Recent Platform Audit Logs</h2>

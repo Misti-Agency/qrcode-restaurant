@@ -8,6 +8,7 @@ import {
   type OwnerSettingsData,
   type StaffMemberItem,
 } from "@/components/owner/OwnerSettingsWorkspace";
+import { computeSalesAnalytics } from "@/lib/analytics/sales";
 import { isSyntheticAuthEmail } from "@/lib/auth/username";
 
 async function OwnerPageContent() {
@@ -15,7 +16,7 @@ async function OwnerPageContent() {
   const restaurantId = auth.membership.restaurantId;
   const supabase = await createServerSupabaseClient();
 
-  const [restaurantRes, settingsRes, membersRes] = await Promise.all([
+  const [restaurantRes, settingsRes, membersRes, billsRes] = await Promise.all([
     supabase
       .from("restaurants")
       .select(
@@ -46,6 +47,13 @@ async function OwnerPageContent() {
       .eq("restaurant_id", restaurantId)
       .is("deleted_at", null)
       .order("created_at", { ascending: true }),
+    supabase
+      .from("bills")
+      .select(
+        "subtotal, tax_amount, grand_total, payment_status, payment_method, paid_at, created_at"
+      )
+      .eq("restaurant_id", restaurantId)
+      .eq("payment_status", "paid"),
   ]);
 
   if (!restaurantRes.data || !settingsRes.data) {
@@ -70,20 +78,29 @@ async function OwnerPageContent() {
     };
   });
 
+  const ownerAnalytics = computeSalesAnalytics(billsRes.data || []);
+
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
         title={restaurantRes.data.name}
-        subtitle={`Owner Dashboard • /r/${restaurantRes.data.slug}`}
+        subtitle={`Owner Control Center • /r/${restaurantRes.data.slug}`}
         userName={auth.fullName}
         roleBadge="OWNER"
         accentColor={restaurantRes.data.primary_color}
+        navItems={[
+          { label: "Owner Panel & Charts", href: "/owner" },
+          { label: "Cashier Monitor", href: "/cashier" },
+          { label: "Kitchen Monitor", href: "/kitchen" },
+          { label: "Waiter Monitor", href: "/waiter" },
+        ]}
       />
       <OwnerSettingsWorkspace
         restaurant={restaurantRes.data as OwnerRestaurantData}
         settings={settingsRes.data as OwnerSettingsData}
         staff={staff}
         currentUserId={auth.userId}
+        salesAnalytics={ownerAnalytics}
       />
     </div>
   );

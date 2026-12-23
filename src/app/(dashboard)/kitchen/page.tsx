@@ -4,6 +4,7 @@ import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 
 async function KitchenContent() {
   const auth = await requireRestaurantRolePage(["owner", "kitchen"]);
+  const isOwner = auth.membership.roleCode === "owner";
 
   return (
     <div className="min-h-screen bg-slate-950 text-white">
@@ -13,6 +14,16 @@ async function KitchenContent() {
         userName={auth.fullName}
         roleBadge={auth.membership.roleCode.toUpperCase()}
         accentColor={auth.membership.restaurant.primaryColor}
+        navItems={
+          isOwner
+            ? [
+                { label: "Owner Panel & Charts", href: "/owner" },
+                { label: "Cashier Monitor", href: "/cashier" },
+                { label: "Kitchen Monitor", href: "/kitchen" },
+                { label: "Waiter Monitor", href: "/waiter" },
+              ]
+            : []
+        }
       />
       <main className="mx-auto max-w-4xl px-4 py-8">
         <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
@@ -20,9 +31,9 @@ async function KitchenContent() {
             Kitchen Board Ready (Protected)
           </h2>
           <p className="mt-2 text-base text-slate-300">
-            Role guard verified! Large-text approved orders, Preparing/Ready
-            buttons, and delay timers will be activated here in Phase 7. Kitchen
-            accounts have zero access to bills or owner settings.
+            Large-text approved orders, Preparing/Ready buttons, and delay timers
+            will go live here in Phase 7. Kitchen accounts have zero access to
+            sales charts, bills, or settings.
           </p>
         </div>
       </main>

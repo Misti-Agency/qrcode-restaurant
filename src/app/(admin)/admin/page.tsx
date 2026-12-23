@@ -7,6 +7,7 @@ import {
   type AdminAuditRow,
   type AdminRestaurantRow,
 } from "@/components/admin/SuperAdminConsole";
+import { computeSalesAnalytics } from "@/lib/analytics/sales";
 
 async function SuperAdminContent() {
   const auth = await requireSuperAdminPage();
@@ -18,13 +19,13 @@ async function SuperAdminContent() {
         .from("restaurants")
         .select("id, name, slug, status, phone, created_at")
         .order("created_at", { ascending: false }),
-      admin
-        .from("restaurant_members")
-        .select("restaurant_id, deleted_at"),
+      admin.from("restaurant_members").select("restaurant_id, deleted_at"),
       admin.from("orders").select("restaurant_id"),
       admin
         .from("bills")
-        .select("restaurant_id, grand_total, tax_amount, payment_status"),
+        .select(
+          "restaurant_id, subtotal, tax_amount, grand_total, payment_status, payment_method, paid_at, created_at"
+        ),
       admin
         .from("audit_logs")
         .select("id, action, entity_type, actor_role, created_at, metadata")
@@ -46,17 +47,18 @@ async function SuperAdminContent() {
 
   const revMap = new Map<string, number>();
   const taxMap = new Map<string, number>();
-  let totalRevenue = 0;
-  let totalTaxCollected = 0;
 
-  for (const b of billsRes.data || []) {
+  const allBills = billsRes.data || [];
+  for (const b of allBills) {
     if (b.payment_status === "paid") {
-      const grand = Number(b.grand_total) || 0;
-      const tax = Number(b.tax_amount) || 0;
-      totalRevenue += grand;
-      totalTaxCollected += tax;
-      revMap.set(b.restaurant_id, (revMap.get(b.restaurant_id) || 0) + grand);
-      taxMap.set(b.restaurant_id, (taxMap.get(b.restaurant_id) || 0) + tax);
+      revMap.set(
+        b.restaurant_id,
+        (revMap.get(b.restaurant_id) || 0) + (Number(b.grand_total) || 0)
+      );
+      taxMap.set(
+        b.restaurant_id,
+        (taxMap.get(b.restaurant_id) || 0) + (Number(b.tax_amount) || 0)
+      );
     }
   }
 
@@ -74,23 +76,29 @@ async function SuperAdminContent() {
   }));
 
   const totalStaffCount = Array.from(staffMap.values()).reduce((a, b) => a + b, 0);
+  const platformAnalytics = computeSalesAnalytics(allBills);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
         title="Misti Agency — Super Admin"
-        subtitle="Master Control Panel (All Cafes, Staff, Orders & GST Records)"
+        subtitle="Master Control Panel (All Cafes, Live Charts, Staff, Orders & GST)"
         userName={auth.fullName}
         roleBadge="SUPER ADMIN"
         accentColor="#0f172a"
+        navItems={[
+          { label: "Live Sales Charts", href: "/admin#charts" },
+          { label: "All Cafes", href: "/admin#cafes", badge: String(restaurants.length) },
+          { label: "Add New Cafe", href: "/admin#add-cafe" },
+          { label: "Platform Audit Logs", href: "/admin#audits" },
+        ]}
       />
       <SuperAdminConsole
         restaurants={restaurants}
         auditLogs={(auditsRes.data || []) as AdminAuditRow[]}
         totalOrdersCount={(ordersRes.data || []).length}
         totalStaffCount={totalStaffCount}
-        totalRevenue={totalRevenue}
-        totalTaxCollected={totalTaxCollected}
+        platformAnalytics={platformAnalytics}
       />
     </div>
   );

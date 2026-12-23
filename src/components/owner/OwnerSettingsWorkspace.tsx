@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  BarChart3,
   MapPin,
   Pencil,
   Receipt,
@@ -14,6 +15,8 @@ import {
   Users,
   X,
 } from "lucide-react";
+import { SalesAnalyticsSection } from "@/components/charts/SalesAnalyticsSection";
+import type { SalesAnalyticsData } from "@/types/analytics";
 import type { SecurityMode, SupportedLocale } from "@/types/database";
 
 export interface OwnerRestaurantData {
@@ -65,18 +68,20 @@ interface OwnerSettingsWorkspaceProps {
   settings: OwnerSettingsData;
   staff: StaffMemberItem[];
   currentUserId: string;
+  salesAnalytics: SalesAnalyticsData;
 }
 
-type TabKey = "profile" | "security" | "billing" | "staff";
+type TabKey = "analytics" | "profile" | "security" | "billing" | "staff";
 
 export function OwnerSettingsWorkspace({
   restaurant,
   settings,
   staff,
   currentUserId,
+  salesAnalytics,
 }: OwnerSettingsWorkspaceProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<TabKey>("profile");
+  const [activeTab, setActiveTab] = useState<TabKey>("analytics");
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
@@ -173,12 +178,8 @@ export function OwnerSettingsWorkspace({
         fullName: editFullName,
         roleCode: editRole,
       };
-      if (editUsername.trim()) {
-        payload.username = editUsername.trim();
-      }
-      if (editPassword.trim()) {
-        payload.password = editPassword.trim();
-      }
+      if (editUsername.trim()) payload.username = editUsername.trim();
+      if (editPassword.trim()) payload.password = editPassword.trim();
 
       const res = await fetch("/api/owner/staff", {
         method: "PATCH",
@@ -192,7 +193,7 @@ export function OwnerSettingsWorkspace({
       } else {
         setNotice({
           type: "ok",
-          text: "Staff details updated! (If username changed, the old username remains locked forever.)",
+          text: "Staff details updated! (If username changed, old username stays locked forever.)",
         });
         setEditingMemberId(null);
         setEditPassword("");
@@ -207,7 +208,7 @@ export function OwnerSettingsWorkspace({
 
   async function handleDeleteStaff(member: StaffMemberItem) {
     const confirmed = window.confirm(
-      `Delete staff member "${member.fullName}" (@${member.username || "no-username"})?\n\nThey will lose login access immediately, their past order history stays saved for records, and their username can NEVER be reused.`
+      `Delete staff member "${member.fullName}" (@${member.username || "no-username"})?\n\nLogin access is revoked immediately and their username can NEVER be reused.`
     );
     if (!confirmed) return;
 
@@ -227,9 +228,7 @@ export function OwnerSettingsWorkspace({
           type: "ok",
           text: `"${member.fullName}" deleted. Login revoked and username permanently locked.`,
         });
-        if (editingMemberId === member.id) {
-          setEditingMemberId(null);
-        }
+        if (editingMemberId === member.id) setEditingMemberId(null);
         router.refresh();
       }
     } finally {
@@ -384,6 +383,7 @@ export function OwnerSettingsWorkspace({
   }
 
   const tabs: Array<{ key: TabKey; label: string; icon: React.ReactNode }> = [
+    { key: "analytics", label: "Live Sales & Charts", icon: <BarChart3 className="h-4 w-4" /> },
     { key: "profile", label: "Profile & Branding", icon: <Store className="h-4 w-4" /> },
     { key: "security", label: "Security & GPS", icon: <Shield className="h-4 w-4" /> },
     { key: "billing", label: "Tax, GST & Features", icon: <Receipt className="h-4 w-4" /> },
@@ -392,25 +392,7 @@ export function OwnerSettingsWorkspace({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-orange-200 bg-orange-50 p-3.5">
-          <p className="text-xs font-semibold text-orange-800">Settings &amp; Staff</p>
-          <p className="mt-0.5 text-[11px] text-orange-700">Active (Phase 2)</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-          <p className="text-xs font-semibold text-slate-700">Menu Manager</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Next in Phase 3</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-          <p className="text-xs font-semibold text-slate-700">Tables &amp; QR Codes</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Phase 4</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5">
-          <p className="text-xs font-semibold text-slate-700">Sales &amp; CSV Reports</p>
-          <p className="mt-0.5 text-[11px] text-slate-500">Phase 8</p>
-        </div>
-      </div>
-
+      {/* Horizontal Settings Sub-Bar */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((tab) => (
           <button
@@ -441,7 +423,30 @@ export function OwnerSettingsWorkspace({
         </div>
       )}
 
-      {activeTab !== "staff" ? (
+      {activeTab === "analytics" ? (
+        <div className="space-y-6">
+          <SalesAnalyticsSection
+            title={`${restaurant.name} — Live Sales & Revenue Chart`}
+            subtitle="Owner-only financial overview (hidden from Cashier, Waiter & Kitchen staff)"
+            data={salesAnalytics}
+            currencySymbol={currencySymbol}
+          />
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold text-slate-500">Menu Manager</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 3</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold text-slate-500">Tables &amp; QR PDF</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 4</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4">
+              <p className="text-xs font-semibold text-slate-500">Daily CSV Reports</p>
+              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 8</p>
+            </div>
+          </div>
+        </div>
+      ) : activeTab !== "staff" ? (
         <form
           onSubmit={handleSaveSettings}
           className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
@@ -538,7 +543,7 @@ export function OwnerSettingsWorkspace({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700">
-                    Welcome Message (ગુજરાતી)
+                    Welcome Message (Gujarati)
                   </label>
                   <input
                     type="text"
@@ -549,7 +554,7 @@ export function OwnerSettingsWorkspace({
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-slate-700">
-                    Welcome Message (हिंदी)
+                    Welcome Message (Hindi)
                   </label>
                   <input
                     type="text"
@@ -802,8 +807,8 @@ export function OwnerSettingsWorkspace({
                     className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
                   >
                     <option value="en">English</option>
-                    <option value="gu">ગુજરાતી (Gujarati)</option>
-                    <option value="hi">हिंदी (Hindi)</option>
+                    <option value="gu">Gujarati</option>
+                    <option value="hi">Hindi</option>
                   </select>
                 </div>
                 <div>
@@ -974,7 +979,7 @@ export function OwnerSettingsWorkspace({
             </button>
           </form>
 
-          {/* Staff List with Edit, Disable/Enable, and Delete */}
+          {/* Staff List */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <h3 className="text-base font-bold text-slate-900">
               Restaurant Team ({staff.length})
@@ -1040,7 +1045,6 @@ export function OwnerSettingsWorkspace({
                     )}
                   </div>
 
-                  {/* Inline Edit Form */}
                   {editingMemberId === m.id && (
                     <form
                       onSubmit={(e) => handleSaveStaffEdit(e, m.id)}

@@ -1,11 +1,23 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Download, Lock, Receipt, ScrollText, ShoppingBag, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  Lock,
+  Receipt,
+  ScrollText,
+  ShoppingBag,
+  Users,
+} from "lucide-react";
 import { requireSuperAdminPage } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { SalesAnalyticsSection } from "@/components/charts/SalesAnalyticsSection";
+import { AdminRestaurantEditForm } from "@/components/admin/AdminRestaurantEditForm";
+import { computeSalesAnalytics } from "@/lib/analytics/sales";
 import { isSyntheticAuthEmail } from "@/lib/auth/username";
+import type { SecurityMode, SupportedLocale } from "@/types/database";
 
 interface RestaurantDetailPageProps {
   params: Promise<{ id: string }>;
@@ -21,7 +33,7 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
       admin.from("restaurants").select("*").eq("id", id).maybeSingle(),
       admin
         .from("restaurant_settings")
-        .select("gst_enabled, gstin, tax_percent, service_charge_percent, security_mode")
+        .select("*")
         .eq("restaurant_id", id)
         .maybeSingle(),
       admin
@@ -44,7 +56,7 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
         .select("*")
         .eq("restaurant_id", id)
         .order("created_at", { ascending: false })
-        .limit(100),
+        .limit(500),
       admin
         .from("reserved_usernames")
         .select("username, status, reserved_at")
@@ -58,7 +70,7 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
         .limit(50),
     ]);
 
-  if (!restRes.data) {
+  if (!restRes.data || !settingsRes.data) {
     notFound();
   }
 
@@ -69,20 +81,24 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
   const bills = billsRes.data || [];
   const reserved = reservedRes.data || [];
   const audits = auditsRes.data || [];
-
-  const paidBills = bills.filter((b) => b.payment_status === "paid");
-  const totalRevenue = paidBills.reduce((s, b) => s + (Number(b.grand_total) || 0), 0);
-  const totalTax = paidBills.reduce((s, b) => s + (Number(b.tax_amount) || 0), 0);
-  const totalSubtotal = paidBills.reduce((s, b) => s + (Number(b.subtotal) || 0), 0);
+  const cafeAnalytics = computeSalesAnalytics(bills);
 
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
-        title={`Inspect: ${rest.name}`}
-        subtitle={`Super Admin A-to-Z Records • /r/${rest.slug}`}
+        title={`Control: ${rest.name}`}
+        subtitle={`Super Admin Full Oversight • /r/${rest.slug}`}
         userName={auth.fullName}
         roleBadge="SUPER ADMIN"
         accentColor="#0f172a"
+        navItems={[
+          { label: "All Cafes", href: "/admin" },
+          { label: "Live Sales Chart", href: `#cafe-charts` },
+          { label: "Edit Cafe Settings", href: `#edit-controls` },
+          { label: "Staff", href: `#staff-list`, badge: String(staffRows.length) },
+          { label: "Orders", href: `#orders-list`, badge: String(orders.length) },
+          { label: "Bills & GST", href: `#bills-list`, badge: String(bills.length) },
+        ]}
       />
 
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
@@ -113,58 +129,57 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
           </div>
         </div>
 
-        {/* Cafe Financial & GST Summary */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">{rest.name}</h2>
-              <p className="text-xs text-slate-500">
-                {rest.address || "No address"} &bull; {rest.phone || "No phone"} &bull;
-                GSTIN: <span className="font-mono font-semibold">{settings?.gstin || "Not set"}</span> &bull;
-                Security: <span className="font-mono">{settings?.security_mode || "-"}</span>
-              </p>
-            </div>
-            <span
-              className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                rest.status === "active"
-                  ? "bg-emerald-100 text-emerald-800"
-                  : "bg-red-100 text-red-700"
-              }`}
-            >
-              {rest.status.toUpperCase()}
-            </span>
-          </div>
+        {/* Per-Cafe Live Sales Charts */}
+        <div id="cafe-charts">
+          <SalesAnalyticsSection
+            title={`${rest.name} — Live Sales & Revenue Chart`}
+            subtitle={`GSTIN: ${settings.gstin || "Not set"} • Security: ${settings.security_mode}`}
+            data={cafeAnalytics}
+            currencySymbol={settings.currency_symbol || "₹"}
+          />
+        </div>
 
-          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-xs text-slate-500">Total Paid Revenue</p>
-              <p className="mt-1 text-xl font-bold text-emerald-700">
-                ₹{totalRevenue.toFixed(2)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-xs text-slate-500">Subtotal (Pre-Tax)</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">
-                ₹{totalSubtotal.toFixed(2)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-xs text-slate-500">Total GST / Tax</p>
-              <p className="mt-1 text-xl font-bold text-blue-700">
-                ₹{totalTax.toFixed(2)}
-              </p>
-            </div>
-            <div className="rounded-xl bg-slate-50 p-3.5">
-              <p className="text-xs text-slate-500">Orders / Paid Bills</p>
-              <p className="mt-1 text-xl font-bold text-orange-600">
-                {orders.length} / {paidBills.length}
-              </p>
-            </div>
-          </div>
-        </section>
+        {/* Super Admin Full Edit Control Form */}
+        <AdminRestaurantEditForm
+          restaurant={{
+            id: rest.id,
+            name: rest.name,
+            slug: rest.slug,
+            status: rest.status as "active" | "suspended",
+            phone: rest.phone,
+            address: rest.address,
+            primary_color: rest.primary_color,
+            secondary_color: rest.secondary_color,
+            welcome_message_en: rest.welcome_message_en,
+            welcome_message_gu: rest.welcome_message_gu,
+            welcome_message_hi: rest.welcome_message_hi,
+            latitude: rest.latitude,
+            longitude: rest.longitude,
+          }}
+          settings={{
+            security_mode: settings.security_mode as SecurityMode,
+            auto_approve_after_verified: settings.auto_approve_after_verified,
+            gps_radius_meters: settings.gps_radius_meters,
+            allowed_wifi_ips: settings.allowed_wifi_ips || [],
+            session_expiry_hours: settings.session_expiry_hours,
+            gst_enabled: settings.gst_enabled,
+            gstin: settings.gstin,
+            tax_percent: Number(settings.tax_percent) || 0,
+            split_cgst_sgst: settings.split_cgst_sgst,
+            service_charge_percent: Number(settings.service_charge_percent) || 0,
+            currency_code: settings.currency_code || "INR",
+            currency_symbol: settings.currency_symbol || "₹",
+            default_language: settings.default_language as SupportedLocale,
+            opening_hours: (settings.opening_hours as Record<string, string>) || {},
+            feature_flags: (settings.feature_flags as Record<string, boolean>) || {},
+          }}
+        />
 
         {/* All Staff (Including Active, Disabled & Deleted) */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section
+          id="staff-list"
+          className="rounded-2xl border border-slate-200 bg-white p-5"
+        >
           <div className="flex items-center gap-2">
             <Users className="h-5 w-5 text-slate-700" />
             <h3 className="text-base font-bold text-slate-900">
@@ -196,7 +211,7 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
                         {p?.username && cleanEmail ? " • " : ""}
                         {cleanEmail}
                       </td>
-                      <td className="py-2.5 pr-4 uppercase font-semibold text-slate-700">
+                      <td className="py-2.5 pr-4 font-semibold uppercase text-slate-700">
                         {m.role_code}
                       </td>
                       <td className="py-2.5 pr-4">
@@ -255,7 +270,10 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
         </section>
 
         {/* All Orders A-to-Z */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section
+          id="orders-list"
+          className="rounded-2xl border border-slate-200 bg-white p-5"
+        >
           <div className="flex items-center gap-2">
             <ShoppingBag className="h-5 w-5 text-slate-700" />
             <h3 className="text-base font-bold text-slate-900">
@@ -311,7 +329,10 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
         </section>
 
         {/* All Bills & GST Records */}
-        <section className="rounded-2xl border border-slate-200 bg-white p-5">
+        <section
+          id="bills-list"
+          className="rounded-2xl border border-slate-200 bg-white p-5"
+        >
           <div className="flex items-center gap-2">
             <Receipt className="h-5 w-5 text-slate-700" />
             <h3 className="text-base font-bold text-slate-900">
@@ -334,7 +355,7 @@ async function RestaurantDetailContent({ params }: RestaurantDetailPageProps) {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {bills.map((b) => (
+                  {bills.slice(0, 100).map((b) => (
                     <tr key={b.id}>
                       <td className="py-2.5 pr-3 font-mono font-bold">{b.bill_number}</td>
                       <td className="py-2.5 pr-3">₹{Number(b.subtotal).toFixed(2)}</td>
