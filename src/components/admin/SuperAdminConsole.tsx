@@ -1,8 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Building2, CheckCircle2, PauseCircle, PlusCircle, ScrollText } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  Eye,
+  PauseCircle,
+  PlusCircle,
+  ScrollText,
+} from "lucide-react";
 
 export interface AdminRestaurantRow {
   id: string;
@@ -11,6 +19,10 @@ export interface AdminRestaurantRow {
   status: "active" | "suspended";
   phone: string | null;
   created_at: string;
+  staffCount: number;
+  ordersCount: number;
+  revenueTotal: number;
+  taxTotal: number;
 }
 
 export interface AdminAuditRow {
@@ -26,12 +38,18 @@ interface SuperAdminConsoleProps {
   restaurants: AdminRestaurantRow[];
   auditLogs: AdminAuditRow[];
   totalOrdersCount: number;
+  totalStaffCount: number;
+  totalRevenue: number;
+  totalTaxCollected: number;
 }
 
 export function SuperAdminConsole({
   restaurants,
   auditLogs,
   totalOrdersCount,
+  totalStaffCount,
+  totalRevenue,
+  totalTaxCollected,
 }: SuperAdminConsoleProps) {
   const router = useRouter();
   const [name, setName] = useState("");
@@ -131,23 +149,38 @@ export function SuperAdminConsole({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      {/* Platform Counts */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+      {/* Platform Overview Counts */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total Restaurants</p>
-          <p className="mt-1 text-3xl font-bold text-slate-900">{restaurants.length}</p>
+          <p className="text-xs font-medium text-slate-500">Total Cafes</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{restaurants.length}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Active</p>
-          <p className="mt-1 text-3xl font-bold text-emerald-600">{activeCount}</p>
+          <p className="text-xs font-medium text-slate-500">Active / Susp.</p>
+          <p className="mt-1 text-2xl font-bold text-emerald-600">
+            {activeCount}
+            <span className="text-sm font-semibold text-red-500"> / {suspendedCount}</span>
+          </p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Suspended</p>
-          <p className="mt-1 text-3xl font-bold text-red-600">{suspendedCount}</p>
+          <p className="text-xs font-medium text-slate-500">Total Staff</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">{totalStaffCount}</p>
         </div>
         <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Platform Orders</p>
-          <p className="mt-1 text-3xl font-bold text-orange-600">{totalOrdersCount}</p>
+          <p className="text-xs font-medium text-slate-500">All Orders</p>
+          <p className="mt-1 text-2xl font-bold text-orange-600">{totalOrdersCount}</p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <p className="text-xs font-medium text-slate-500">Paid Revenue</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            ₹{totalRevenue.toFixed(2)}
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-white p-4">
+          <p className="text-xs font-medium text-slate-500">GST / Tax Saved</p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            ₹{totalTaxCollected.toFixed(2)}
+          </p>
         </div>
       </div>
 
@@ -162,6 +195,95 @@ export function SuperAdminConsole({
           {message.text}
         </div>
       )}
+
+      {/* Registered Restaurants Full Directory */}
+      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+        <div className="flex items-center gap-2">
+          <Building2 className="h-5 w-5 text-slate-700" />
+          <h2 className="text-lg font-bold text-slate-900">
+            All Registered Cafes &amp; Restaurants (Full Oversight)
+          </h2>
+        </div>
+
+        {restaurants.length === 0 ? (
+          <p className="mt-4 text-sm text-slate-500">
+            No restaurants added yet. Create your first restaurant below.
+          </p>
+        ) : (
+          <div className="mt-4 divide-y divide-slate-100">
+            {restaurants.map((rest) => (
+              <div
+                key={rest.id}
+                className="flex flex-wrap items-center justify-between gap-4 py-4"
+              >
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-base font-bold text-slate-900">{rest.name}</p>
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
+                        rest.status === "active"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-red-100 text-red-700"
+                      }`}
+                    >
+                      {rest.status}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 font-mono text-xs text-slate-500">
+                    /r/{rest.slug} {rest.phone ? `• ${rest.phone}` : ""}
+                  </p>
+                  <div className="mt-2 flex flex-wrap gap-3 text-xs text-slate-600">
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium">
+                      Staff: {rest.staffCount}
+                    </span>
+                    <span className="rounded-lg bg-slate-100 px-2.5 py-1 font-medium">
+                      Orders: {rest.ordersCount}
+                    </span>
+                    <span className="rounded-lg bg-emerald-50 px-2.5 py-1 font-semibold text-emerald-800">
+                      Revenue: ₹{rest.revenueTotal.toFixed(2)}
+                    </span>
+                    <span className="rounded-lg bg-blue-50 px-2.5 py-1 font-medium text-blue-800">
+                      Tax/GST: ₹{rest.taxTotal.toFixed(2)}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Link
+                    href={`/admin/restaurants/${rest.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800"
+                  >
+                    <Eye className="h-4 w-4" />
+                    Inspect Full Records
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={togglingId === rest.id}
+                    onClick={() => toggleStatus(rest)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
+                      rest.status === "active"
+                        ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                        : "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                    }`}
+                  >
+                    {rest.status === "active" ? (
+                      <>
+                        <PauseCircle className="h-4 w-4" />
+                        Suspend
+                      </>
+                    ) : (
+                      <>
+                        <CheckCircle2 className="h-4 w-4" />
+                        Restore
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
 
       {/* Onboard New Restaurant */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
@@ -243,13 +365,15 @@ export function SuperAdminConsole({
 
           <div>
             <label className="block text-sm font-medium text-slate-700">
-              Owner Login Username * (unique globally)
+              Owner Login Username * (unique forever)
             </label>
             <input
               type="text"
               required
               value={ownerUsername}
-              onChange={(e) => setOwnerUsername(e.target.value.toLowerCase().replace(/\s+/g, ""))}
+              onChange={(e) =>
+                setOwnerUsername(e.target.value.toLowerCase().replace(/\s+/g, ""))
+              }
               placeholder="e.g., rajesh.spice"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-orange-500"
             />
@@ -295,75 +419,11 @@ export function SuperAdminConsole({
         </form>
       </section>
 
-      {/* Restaurants List */}
-      <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
-        <div className="flex items-center gap-2">
-          <Building2 className="h-5 w-5 text-slate-700" />
-          <h2 className="text-lg font-bold text-slate-900">Registered Restaurants</h2>
-        </div>
-
-        {restaurants.length === 0 ? (
-          <p className="mt-4 text-sm text-slate-500">
-            No restaurants added yet. Create your first restaurant above.
-          </p>
-        ) : (
-          <div className="mt-4 divide-y divide-slate-100">
-            {restaurants.map((rest) => (
-              <div
-                key={rest.id}
-                className="flex flex-wrap items-center justify-between gap-3 py-3.5"
-              >
-                <div>
-                  <div className="flex items-center gap-2">
-                    <p className="font-semibold text-slate-900">{rest.name}</p>
-                    <span
-                      className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                        rest.status === "active"
-                          ? "bg-emerald-100 text-emerald-800"
-                          : "bg-red-100 text-red-700"
-                      }`}
-                    >
-                      {rest.status}
-                    </span>
-                  </div>
-                  <p className="mt-0.5 font-mono text-xs text-slate-500">
-                    /r/{rest.slug} {rest.phone ? `• ${rest.phone}` : ""}
-                  </p>
-                </div>
-
-                <button
-                  type="button"
-                  disabled={togglingId === rest.id}
-                  onClick={() => toggleStatus(rest)}
-                  className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold ${
-                    rest.status === "active"
-                      ? "border border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
-                      : "border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
-                  }`}
-                >
-                  {rest.status === "active" ? (
-                    <>
-                      <PauseCircle className="h-4 w-4" />
-                      Suspend
-                    </>
-                  ) : (
-                    <>
-                      <CheckCircle2 className="h-4 w-4" />
-                      Restore
-                    </>
-                  )}
-                </button>
-              </div>
-            ))}
-          </div>
-        )}
-      </section>
-
       {/* Recent Platform Audit Logs */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex items-center gap-2">
           <ScrollText className="h-5 w-5 text-slate-700" />
-          <h2 className="text-lg font-bold text-slate-900">Recent Audit Logs</h2>
+          <h2 className="text-lg font-bold text-slate-900">Recent Platform Audit Logs</h2>
         </div>
 
         {auditLogs.length === 0 ? (
@@ -373,7 +433,7 @@ export function SuperAdminConsole({
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 text-slate-500">
-                  <th className="py-2 pr-4">Time</th>
+                  <th className="py-2 pr-4">Time (IST)</th>
                   <th className="py-2 pr-4">Action</th>
                   <th className="py-2 pr-4">Role</th>
                   <th className="py-2">Entity</th>
@@ -383,7 +443,9 @@ export function SuperAdminConsole({
                 {auditLogs.map((log) => (
                   <tr key={log.id}>
                     <td className="whitespace-nowrap py-2.5 pr-4 text-slate-500">
-                      {new Date(log.created_at).toLocaleString()}
+                      {new Date(log.created_at).toLocaleString("en-IN", {
+                        timeZone: "Asia/Kolkata",
+                      })}
                     </td>
                     <td className="py-2.5 pr-4 font-mono font-semibold text-slate-800">
                       {log.action}

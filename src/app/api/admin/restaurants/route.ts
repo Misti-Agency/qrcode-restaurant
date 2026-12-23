@@ -62,7 +62,6 @@ export async function POST(request: Request) {
     const input = parsed.data;
     const admin = createAdminSupabaseClient();
 
-    // Check slug availability
     const { data: existingSlug } = await admin
       .from("restaurants")
       .select("id")
@@ -76,17 +75,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check global username uniqueness
-    const { data: existingUsername } = await admin
-      .from("profiles")
-      .select("id")
+    // Check permanent reserved_usernames table
+    const { data: reservedUsername } = await admin
+      .from("reserved_usernames")
+      .select("username")
       .eq("username", input.ownerUsername)
       .maybeSingle();
 
-    if (existingUsername) {
+    if (reservedUsername) {
       return NextResponse.json(
         {
-          error: `Username "${input.ownerUsername}" is already taken. Try another like "${input.ownerUsername}1".`,
+          error: `Username "${input.ownerUsername}" is already used or reserved forever. Try "${input.ownerUsername}1".`,
         },
         { status: 409 }
       );
@@ -96,7 +95,6 @@ export async function POST(request: Request) {
       ? input.ownerEmail.toLowerCase()
       : buildSyntheticAuthEmail(input.ownerUsername);
 
-    // 1. Create Supabase Auth user for Restaurant Owner
     const { data: createdUser, error: authError } =
       await admin.auth.admin.createUser({
         email: authEmail,
@@ -121,7 +119,6 @@ export async function POST(request: Request) {
 
     const ownerId = createdUser.user.id;
 
-    // 2. Create Restaurant (DB trigger automatically creates restaurant_settings)
     const { data: restaurant, error: restError } = await admin
       .from("restaurants")
       .insert({
@@ -142,7 +139,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Upsert profile with unique username & assign owner role
     const { error: profileErr } = await admin.from("profiles").upsert({
       id: ownerId,
       full_name: input.ownerFullName,
@@ -156,11 +152,16 @@ export async function POST(request: Request) {
       await admin.auth.admin.deleteUser(ownerId);
       return NextResponse.json(
         {
-          error: `Username "${input.ownerUsername}" is already taken. Try another.`,
+          error: `Username "${input.ownerUsername}" is already used or reserved. Try another.`,
         },
         { status: 409 }
       );
     }
+
+    await admin
+      .from("reserved_usernames")
+      .update({ restaurant_id: restaurant.id, first_user_id: ownerId })
+      .eq("username", input.ownerUsername);
 
     const { error: memberError } = await admin
       .from("restaurant_members")

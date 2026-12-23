@@ -44,6 +44,7 @@ async function OwnerPageContent() {
       `
       )
       .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
       .order("created_at", { ascending: true }),
   ]);
 

@@ -6,26 +6,40 @@ import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
 import {
   USERNAME_REGEX,
   buildSyntheticAuthEmail,
+  isSyntheticAuthEmail,
   normalizeUsername,
 } from "@/lib/auth/username";
 
+const usernameField = z
+  .string()
+  .transform((v) => normalizeUsername(v))
+  .refine(
+    (v) => USERNAME_REGEX.test(v),
+    "Username must be 3-30 characters (letters, numbers, dot, underscore or hyphen, no spaces)."
+  );
+
 const createStaffSchema = z.object({
   fullName: z.string().trim().min(2, "Staff name is required."),
-  username: z
-    .string()
-    .transform((v) => normalizeUsername(v))
-    .refine(
-      (v) => USERNAME_REGEX.test(v),
-      "Username must be 3-30 characters (letters, numbers, dot, underscore or hyphen, no spaces)."
-    ),
+  username: usernameField,
   password: z.string().min(8, "Password must be at least 8 characters."),
   roleCode: z.enum(["cashier", "waiter", "kitchen"]),
 });
 
 const updateStaffSchema = z.object({
   memberId: z.string().uuid("Invalid staff member ID."),
+  fullName: z.string().trim().min(2, "Staff name must be at least 2 characters.").optional(),
+  username: usernameField.optional(),
+  password: z
+    .string()
+    .min(8, "New password must be at least 8 characters.")
+    .optional()
+    .or(z.literal("")),
   isActive: z.boolean().optional(),
   roleCode: z.enum(["cashier", "waiter", "kitchen"]).optional(),
+});
+
+const deleteStaffSchema = z.object({
+  memberId: z.string().uuid("Invalid staff member ID."),
 });
 
 export async function POST(request: Request) {
@@ -48,17 +62,17 @@ export async function POST(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
-    // Check global username uniqueness across ALL restaurants
-    const { data: existingUsername } = await admin
-      .from("profiles")
-      .select("id")
+    // Check permanent reserved_usernames table (includes active, changed & deleted usernames)
+    const { data: reserved } = await admin
+      .from("reserved_usernames")
+      .select("username, status")
       .eq("username", input.username)
       .maybeSingle();
 
-    if (existingUsername) {
+    if (reserved) {
       return NextResponse.json(
         {
-          error: `Username "${input.username}" is already taken. Please try another (e.g., ${input.username}1).`,
+          error: `Username "${input.username}" is already used or reserved forever. Please choose another (e.g., ${input.username}1).`,
         },
         { status: 409 }
       );
@@ -102,11 +116,17 @@ export async function POST(request: Request) {
       await admin.auth.admin.deleteUser(userId);
       return NextResponse.json(
         {
-          error: `Username "${input.username}" is already taken. Please try another (e.g., ${input.username}1).`,
+          error: `Username "${input.username}" is already used or reserved. Please try another (e.g., ${input.username}1).`,
         },
         { status: 409 }
       );
     }
+
+    // Link reserved username to restaurant for Super Admin visibility
+    await admin
+      .from("reserved_usernames")
+      .update({ restaurant_id: restaurantId, first_user_id: userId })
+      .eq("username", input.username);
 
     const { error: memberErr } = await admin.from("restaurant_members").insert({
       restaurant_id: restaurantId,
@@ -130,7 +150,11 @@ export async function POST(request: Request) {
       action: "staff.created",
       entityType: "restaurant_member",
       entityId: userId,
-      metadata: { staffUsername: input.username, roleCode: input.roleCode },
+      metadata: {
+        fullName: input.fullName,
+        staffUsername: input.username,
+        roleCode: input.roleCode,
+      },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
@@ -163,14 +187,16 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const input = parsed.data;
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
     const { data: existing } = await admin
       .from("restaurant_members")
-      .select("id, user_id, role_code, is_active")
-      .eq("id", parsed.data.memberId)
+      .select("id, user_id, role_code, is_active, deleted_at")
+      .eq("id", input.memberId)
       .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
       .maybeSingle();
 
     if (!existing) {
@@ -182,27 +208,128 @@ export async function PATCH(request: Request) {
 
     if (existing.user_id === guard.auth.userId) {
       return NextResponse.json(
-        { error: "You cannot modify or deactivate your own owner account." },
+        { error: "You cannot modify or deactivate your own owner account here." },
         { status: 400 }
       );
     }
 
-    const updatePayload: Record<string, unknown> = {};
-    if (typeof parsed.data.isActive === "boolean") {
-      updatePayload.is_active = parsed.data.isActive;
-    }
-    if (parsed.data.roleCode) {
-      updatePayload.role_code = parsed.data.roleCode;
+    const { data: currentProfile } = await admin
+      .from("profiles")
+      .select("id, full_name, username, email")
+      .eq("id", existing.user_id)
+      .single();
+
+    if (!currentProfile) {
+      return NextResponse.json({ error: "Staff profile not found." }, { status: 404 });
     }
 
-    const { error } = await admin
-      .from("restaurant_members")
-      .update(updatePayload)
-      .eq("id", existing.id)
-      .eq("restaurant_id", restaurantId);
+    const usernameChanged =
+      Boolean(input.username) && input.username !== currentProfile.username;
 
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 });
+    if (usernameChanged && input.username) {
+      const { data: taken } = await admin
+        .from("reserved_usernames")
+        .select("username")
+        .eq("username", input.username)
+        .maybeSingle();
+
+      if (taken) {
+        return NextResponse.json(
+          {
+            error: `Username "${input.username}" was already used and cannot be reused. Try "${input.username}1".`,
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    // 1. Update Auth user (password, synthetic email if username changed, metadata)
+    const authUpdates: {
+      email?: string;
+      email_confirm?: boolean;
+      password?: string;
+      user_metadata?: Record<string, unknown>;
+    } = {};
+
+    const nextFullName = input.fullName ?? currentProfile.full_name;
+    const nextUsername = input.username ?? currentProfile.username;
+    let nextEmail = currentProfile.email;
+
+    if (usernameChanged && nextUsername && isSyntheticAuthEmail(currentProfile.email)) {
+      nextEmail = buildSyntheticAuthEmail(nextUsername);
+      authUpdates.email = nextEmail;
+      authUpdates.email_confirm = true;
+    }
+
+    if (input.password && input.password.length >= 8) {
+      authUpdates.password = input.password;
+    }
+
+    if (input.fullName || usernameChanged) {
+      authUpdates.user_metadata = {
+        full_name: nextFullName,
+        username: nextUsername,
+      };
+    }
+
+    if (Object.keys(authUpdates).length > 0) {
+      const { error: authUpdateErr } = await admin.auth.admin.updateUserById(
+        existing.user_id,
+        authUpdates
+      );
+      if (authUpdateErr) {
+        return NextResponse.json(
+          { error: authUpdateErr.message || "Failed to update staff credentials." },
+          { status: 400 }
+        );
+      }
+    }
+
+    // 2. Update profile (DB trigger permanently locks old username as 'changed' & reserves new)
+    if (input.fullName || usernameChanged) {
+      const { error: profErr } = await admin
+        .from("profiles")
+        .update({
+          full_name: nextFullName,
+          username: nextUsername,
+          email: nextEmail,
+        })
+        .eq("id", existing.user_id);
+
+      if (profErr) {
+        return NextResponse.json(
+          { error: profErr.message || "Failed to update profile." },
+          { status: 409 }
+        );
+      }
+
+      if (usernameChanged && nextUsername) {
+        await admin
+          .from("reserved_usernames")
+          .update({ restaurant_id: restaurantId, first_user_id: existing.user_id })
+          .eq("username", nextUsername);
+      }
+    }
+
+    // 3. Update restaurant_members (role / active status)
+    const memberPayload: Record<string, unknown> = {};
+    if (typeof input.isActive === "boolean") {
+      memberPayload.is_active = input.isActive;
+    }
+    if (input.roleCode) {
+      memberPayload.role_code = input.roleCode;
+    }
+
+    if (Object.keys(memberPayload).length > 0) {
+      const { error: memErr } = await admin
+        .from("restaurant_members")
+        .update(memberPayload)
+        .eq("id", existing.id)
+        .eq("restaurant_id", restaurantId);
+
+      if (memErr) {
+        return NextResponse.json({ error: memErr.message }, { status: 500 });
+      }
     }
 
     await writeAuditLog({
@@ -212,7 +339,13 @@ export async function PATCH(request: Request) {
       action: "staff.updated",
       entityType: "restaurant_member",
       entityId: existing.id,
-      metadata: updatePayload,
+      metadata: {
+        oldUsername: currentProfile.username,
+        newUsername: nextUsername,
+        passwordChanged: Boolean(input.password && input.password.length >= 8),
+        roleCode: input.roleCode ?? existing.role_code,
+        isActive: input.isActive ?? existing.is_active,
+      },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
@@ -221,6 +354,105 @@ export async function PATCH(request: Request) {
     console.error("Update staff error:", err);
     return NextResponse.json(
       { error: "Failed to update staff account." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(request: Request) {
+  const guard = await requireRestaurantRoleApi(["owner"]);
+  if (!guard.ok) {
+    return NextResponse.json({ error: guard.error }, { status: guard.status });
+  }
+
+  try {
+    const body = await request.json();
+    const parsed = deleteStaffSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message || "Invalid member ID." },
+        { status: 400 }
+      );
+    }
+
+    const restaurantId = guard.auth.membership.restaurantId;
+    const admin = createAdminSupabaseClient();
+
+    const { data: existing } = await admin
+      .from("restaurant_members")
+      .select("id, user_id, role_code")
+      .eq("id", parsed.data.memberId)
+      .eq("restaurant_id", restaurantId)
+      .is("deleted_at", null)
+      .maybeSingle();
+
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Staff member not found." },
+        { status: 404 }
+      );
+    }
+
+    if (existing.user_id === guard.auth.userId || existing.role_code === "owner") {
+      return NextResponse.json(
+        { error: "Owner account cannot be deleted." },
+        { status: 400 }
+      );
+    }
+
+    const { data: prof } = await admin
+      .from("profiles")
+      .select("full_name, username")
+      .eq("id", existing.user_id)
+      .maybeSingle();
+
+    // 1. Soft-delete membership (preserves order/bill/audit records for Super Admin & GST)
+    const { error: delErr } = await admin
+      .from("restaurant_members")
+      .update({
+        is_active: false,
+        deleted_at: new Date().toISOString(),
+      })
+      .eq("id", existing.id)
+      .eq("restaurant_id", restaurantId);
+
+    if (delErr) {
+      return NextResponse.json({ error: delErr.message }, { status: 500 });
+    }
+
+    // 2. Permanently ban login in Supabase Auth (cannot sign in ever again)
+    await admin.auth.admin.updateUserById(existing.user_id, {
+      ban_duration: "876000h",
+    });
+
+    // 3. Mark username permanently locked as 'deleted' so nobody can ever reuse it
+    if (prof?.username) {
+      await admin
+        .from("reserved_usernames")
+        .update({ status: "deleted", updated_at: new Date().toISOString() })
+        .eq("username", prof.username);
+    }
+
+    await writeAuditLog({
+      restaurantId,
+      actorId: guard.auth.userId,
+      actorRole: "owner",
+      action: "staff.deleted",
+      entityType: "restaurant_member",
+      entityId: existing.id,
+      metadata: {
+        deletedFullName: prof?.full_name || "",
+        lockedUsername: prof?.username || null,
+        roleCode: existing.role_code,
+      },
+      ipAddress: getClientIpFromHeaders(request.headers),
+    });
+
+    return NextResponse.json({ ok: true });
+  } catch (err) {
+    console.error("Delete staff error:", err);
+    return NextResponse.json(
+      { error: "Failed to delete staff member." },
       { status: 500 }
     );
   }

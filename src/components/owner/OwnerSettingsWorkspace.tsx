@@ -4,12 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   MapPin,
+  Pencil,
   Receipt,
   Save,
   Shield,
   Store,
+  Trash2,
   UserPlus,
   Users,
+  X,
 } from "lucide-react";
 import type { SecurityMode, SupportedLocale } from "@/types/database";
 
@@ -129,12 +132,110 @@ export function OwnerSettingsWorkspace({
     settings.feature_flags?.counter_upi ?? true
   );
 
-  // Add Staff state (Username + Password)
+  // Add Staff state
   const [staffName, setStaffName] = useState("");
   const [staffUsername, setStaffUsername] = useState("");
   const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState<"cashier" | "waiter" | "kitchen">("cashier");
   const [addingStaff, setAddingStaff] = useState(false);
+
+  // Edit Staff inline state
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [editFullName, setEditFullName] = useState("");
+  const [editUsername, setEditUsername] = useState("");
+  const [editRole, setEditRole] = useState<"cashier" | "waiter" | "kitchen">("cashier");
+  const [editPassword, setEditPassword] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  function startEditStaff(member: StaffMemberItem) {
+    setNotice(null);
+    setEditingMemberId(member.id);
+    setEditFullName(member.fullName);
+    setEditUsername(member.username || "");
+    setEditRole(member.roleCode === "owner" ? "cashier" : member.roleCode);
+    setEditPassword("");
+  }
+
+  function cancelEditStaff() {
+    setEditingMemberId(null);
+    setEditPassword("");
+  }
+
+  async function handleSaveStaffEdit(e: React.FormEvent, memberId: string) {
+    e.preventDefault();
+    setNotice(null);
+    setSavingEdit(true);
+
+    try {
+      const payload: Record<string, unknown> = {
+        memberId,
+        fullName: editFullName,
+        roleCode: editRole,
+      };
+      if (editUsername.trim()) {
+        payload.username = editUsername.trim();
+      }
+      if (editPassword.trim()) {
+        payload.password = editPassword.trim();
+      }
+
+      const res = await fetch("/api/owner/staff", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Could not update staff." });
+      } else {
+        setNotice({
+          type: "ok",
+          text: "Staff details updated! (If username changed, the old username remains locked forever.)",
+        });
+        setEditingMemberId(null);
+        setEditPassword("");
+        router.refresh();
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error while updating staff." });
+    } finally {
+      setSavingEdit(false);
+    }
+  }
+
+  async function handleDeleteStaff(member: StaffMemberItem) {
+    const confirmed = window.confirm(
+      `Delete staff member "${member.fullName}" (@${member.username || "no-username"})?\n\nThey will lose login access immediately, their past order history stays saved for records, and their username can NEVER be reused.`
+    );
+    if (!confirmed) return;
+
+    setNotice(null);
+    setDeletingId(member.id);
+    try {
+      const res = await fetch("/api/owner/staff", {
+        method: "DELETE",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ memberId: member.id }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Could not delete staff." });
+      } else {
+        setNotice({
+          type: "ok",
+          text: `"${member.fullName}" deleted. Login revoked and username permanently locked.`,
+        });
+        if (editingMemberId === member.id) {
+          setEditingMemberId(null);
+        }
+        router.refresh();
+      }
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   function handleUseCurrentLocation() {
     if (!navigator.geolocation) {
@@ -291,7 +392,6 @@ export function OwnerSettingsWorkspace({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      {/* Upcoming Modules Quick Status */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         <div className="rounded-xl border border-orange-200 bg-orange-50 p-3.5">
           <p className="text-xs font-semibold text-orange-800">Settings &amp; Staff</p>
@@ -311,7 +411,6 @@ export function OwnerSettingsWorkspace({
         </div>
       </div>
 
-      {/* Tab Bar */}
       <div className="flex flex-wrap gap-2">
         {tabs.map((tab) => (
           <button
@@ -785,7 +884,7 @@ export function OwnerSettingsWorkspace({
         </form>
       ) : (
         <div className="space-y-6">
-          {/* Add Staff Form (Username + Password) */}
+          {/* Add Staff Form */}
           <form
             onSubmit={handleAddStaff}
             className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
@@ -797,8 +896,8 @@ export function OwnerSettingsWorkspace({
               </h2>
             </div>
             <p className="mt-1 text-xs text-slate-500">
-              No email needed! Give each staff member a unique username (saved
-              in lowercase, no spaces).
+              Every username is permanently reserved once used — even if changed
+              or deleted later.
             </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -835,7 +934,7 @@ export function OwnerSettingsWorkspace({
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700">
-                  Login Username * (unique across all cafes)
+                  Login Username * (unique forever)
                 </label>
                 <input
                   type="text"
@@ -875,48 +974,156 @@ export function OwnerSettingsWorkspace({
             </button>
           </form>
 
-          {/* Staff List */}
+          {/* Staff List with Edit, Disable/Enable, and Delete */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
             <h3 className="text-base font-bold text-slate-900">
               Restaurant Team ({staff.length})
             </h3>
             <div className="mt-3 divide-y divide-slate-100">
               {staff.map((m) => (
-                <div
-                  key={m.id}
-                  className="flex flex-wrap items-center justify-between gap-3 py-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="font-semibold text-slate-900">{m.fullName}</p>
-                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-slate-700">
-                        {m.roleCode}
-                      </span>
-                      {!m.isActive && (
-                        <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
-                          Disabled
+                <div key={m.id} className="py-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="font-semibold text-slate-900">{m.fullName}</p>
+                        <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold uppercase text-slate-700">
+                          {m.roleCode}
                         </span>
-                      )}
+                        {!m.isActive && (
+                          <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            Disabled
+                          </span>
+                        )}
+                      </div>
+                      <p className="font-mono text-xs text-slate-500">
+                        {m.username ? `@${m.username}` : ""}
+                        {m.username && m.email ? " • " : ""}
+                        {m.email}
+                      </p>
                     </div>
-                    <p className="font-mono text-xs text-slate-500">
-                      {m.username ? `@${m.username}` : ""}
-                      {m.username && m.email ? " • " : ""}
-                      {m.email}
-                    </p>
+
+                    {m.userId !== currentUserId && (
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            editingMemberId === m.id
+                              ? cancelEditStaff()
+                              : startEditStaff(m)
+                          }
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Edit
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleStaffActive(m)}
+                          className={`rounded-xl px-3 py-2 text-xs font-semibold ${
+                            m.isActive
+                              ? "border border-amber-200 bg-amber-50 text-amber-800"
+                              : "border border-emerald-200 bg-emerald-50 text-emerald-800"
+                          }`}
+                        >
+                          {m.isActive ? "Disable" : "Enable"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={deletingId === m.id}
+                          onClick={() => handleDeleteStaff(m)}
+                          className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          {deletingId === m.id ? "Deleting..." : "Delete"}
+                        </button>
+                      </div>
+                    )}
                   </div>
 
-                  {m.userId !== currentUserId && (
-                    <button
-                      type="button"
-                      onClick={() => toggleStaffActive(m)}
-                      className={`rounded-xl px-3.5 py-2 text-xs font-semibold ${
-                        m.isActive
-                          ? "border border-red-200 bg-red-50 text-red-700"
-                          : "border border-emerald-200 bg-emerald-50 text-emerald-800"
-                      }`}
+                  {/* Inline Edit Form */}
+                  {editingMemberId === m.id && (
+                    <form
+                      onSubmit={(e) => handleSaveStaffEdit(e, m.id)}
+                      className="mt-3 grid gap-3 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2"
                     >
-                      {m.isActive ? "Disable Access" : "Re-Enable Access"}
-                    </button>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Full Name *
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editFullName}
+                          onChange={(e) => setEditFullName(e.target.value)}
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Role *
+                        </label>
+                        <select
+                          value={editRole}
+                          onChange={(e) =>
+                            setEditRole(
+                              e.target.value as "cashier" | "waiter" | "kitchen"
+                            )
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        >
+                          <option value="cashier">Cashier / Billing Counter</option>
+                          <option value="waiter">Waiter / Floor Staff</option>
+                          <option value="kitchen">Kitchen Staff (Chef)</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          Username (old username stays locked forever)
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={editUsername}
+                          onChange={(e) =>
+                            setEditUsername(
+                              e.target.value.toLowerCase().replace(/\s+/g, "")
+                            )
+                          }
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 font-mono text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-medium text-slate-700">
+                          New Password (leave blank to keep current)
+                        </label>
+                        <input
+                          type="password"
+                          minLength={8}
+                          value={editPassword}
+                          onChange={(e) => setEditPassword(e.target.value)}
+                          placeholder="Min 8 chars (optional)"
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                        />
+                      </div>
+                      <div className="sm:col-span-2 flex flex-wrap gap-2">
+                        <button
+                          type="submit"
+                          disabled={savingEdit}
+                          className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                        >
+                          <Save className="h-3.5 w-3.5" />
+                          {savingEdit ? "Saving..." : "Save Changes"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelEditStaff}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
                   )}
                 </div>
               ))}
