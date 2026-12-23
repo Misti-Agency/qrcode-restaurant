@@ -3,9 +3,17 @@ import { z } from "zod";
 import { requireSuperAdminApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import {
+  USERNAME_REGEX,
+  buildSyntheticAuthEmail,
+  normalizeUsername,
+} from "@/lib/auth/username";
 
 const createRestaurantSchema = z.object({
-  name: z.string().trim().min(2, "Restaurant name must be at least 2 characters."),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Restaurant name must be at least 2 characters."),
   slug: z
     .string()
     .trim()
@@ -17,7 +25,19 @@ const createRestaurantSchema = z.object({
   phone: z.string().trim().max(30).optional().or(z.literal("")),
   address: z.string().trim().max(300).optional().or(z.literal("")),
   ownerFullName: z.string().trim().min(2, "Owner full name is required."),
-  ownerEmail: z.string().trim().email("Valid owner email is required."),
+  ownerUsername: z
+    .string()
+    .transform((v) => normalizeUsername(v))
+    .refine(
+      (v) => USERNAME_REGEX.test(v),
+      "Owner username must be 3-30 characters (letters, numbers, dot, underscore or hyphen, no spaces)."
+    ),
+  ownerEmail: z
+    .string()
+    .trim()
+    .email("Please enter a valid email or leave it blank.")
+    .optional()
+    .or(z.literal("")),
   ownerPassword: z
     .string()
     .min(8, "Owner password must be at least 8 characters."),
@@ -42,7 +62,7 @@ export async function POST(request: Request) {
     const input = parsed.data;
     const admin = createAdminSupabaseClient();
 
-    // Check slug availability before creating auth user
+    // Check slug availability
     const { data: existingSlug } = await admin
       .from("restaurants")
       .select("id")
@@ -56,13 +76,36 @@ export async function POST(request: Request) {
       );
     }
 
+    // Check global username uniqueness
+    const { data: existingUsername } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("username", input.ownerUsername)
+      .maybeSingle();
+
+    if (existingUsername) {
+      return NextResponse.json(
+        {
+          error: `Username "${input.ownerUsername}" is already taken. Try another like "${input.ownerUsername}1".`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const authEmail = input.ownerEmail
+      ? input.ownerEmail.toLowerCase()
+      : buildSyntheticAuthEmail(input.ownerUsername);
+
     // 1. Create Supabase Auth user for Restaurant Owner
     const { data: createdUser, error: authError } =
       await admin.auth.admin.createUser({
-        email: input.ownerEmail,
+        email: authEmail,
         password: input.ownerPassword,
         email_confirm: true,
-        user_metadata: { full_name: input.ownerFullName },
+        user_metadata: {
+          full_name: input.ownerFullName,
+          username: input.ownerUsername,
+        },
       });
 
     if (authError || !createdUser.user) {
@@ -70,7 +113,7 @@ export async function POST(request: Request) {
         {
           error:
             authError?.message ||
-            "Could not create owner account (email may already exist).",
+            "Could not create owner account (username or email may already exist).",
         },
         { status: 400 }
       );
@@ -99,13 +142,25 @@ export async function POST(request: Request) {
       );
     }
 
-    // 3. Ensure profile exists & assign owner role
-    await admin.from("profiles").upsert({
+    // 3. Upsert profile with unique username & assign owner role
+    const { error: profileErr } = await admin.from("profiles").upsert({
       id: ownerId,
       full_name: input.ownerFullName,
-      email: input.ownerEmail,
+      email: authEmail,
+      username: input.ownerUsername,
       is_super_admin: false,
     });
+
+    if (profileErr) {
+      await admin.from("restaurants").delete().eq("id", restaurant.id);
+      await admin.auth.admin.deleteUser(ownerId);
+      return NextResponse.json(
+        {
+          error: `Username "${input.ownerUsername}" is already taken. Try another.`,
+        },
+        { status: 409 }
+      );
+    }
 
     const { error: memberError } = await admin
       .from("restaurant_members")
@@ -135,12 +190,15 @@ export async function POST(request: Request) {
       metadata: {
         restaurantName: restaurant.name,
         slug: restaurant.slug,
-        ownerEmail: input.ownerEmail,
+        ownerUsername: input.ownerUsername,
       },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
-    return NextResponse.json({ ok: true, restaurant }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, restaurant, ownerUsername: input.ownerUsername },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("Create restaurant error:", err);
     return NextResponse.json(

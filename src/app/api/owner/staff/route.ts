@@ -3,10 +3,21 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import {
+  USERNAME_REGEX,
+  buildSyntheticAuthEmail,
+  normalizeUsername,
+} from "@/lib/auth/username";
 
 const createStaffSchema = z.object({
   fullName: z.string().trim().min(2, "Staff name is required."),
-  email: z.string().trim().email("Valid email address is required."),
+  username: z
+    .string()
+    .transform((v) => normalizeUsername(v))
+    .refine(
+      (v) => USERNAME_REGEX.test(v),
+      "Username must be 3-30 characters (letters, numbers, dot, underscore or hyphen, no spaces)."
+    ),
   password: z.string().min(8, "Password must be at least 8 characters."),
   roleCode: z.enum(["cashier", "waiter", "kitchen"]),
 });
@@ -37,12 +48,33 @@ export async function POST(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
+    // Check global username uniqueness across ALL restaurants
+    const { data: existingUsername } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("username", input.username)
+      .maybeSingle();
+
+    if (existingUsername) {
+      return NextResponse.json(
+        {
+          error: `Username "${input.username}" is already taken. Please try another (e.g., ${input.username}1).`,
+        },
+        { status: 409 }
+      );
+    }
+
+    const internalEmail = buildSyntheticAuthEmail(input.username);
+
     const { data: createdUser, error: authErr } =
       await admin.auth.admin.createUser({
-        email: input.email,
+        email: internalEmail,
         password: input.password,
         email_confirm: true,
-        user_metadata: { full_name: input.fullName },
+        user_metadata: {
+          full_name: input.fullName,
+          username: input.username,
+        },
       });
 
     if (authErr || !createdUser.user) {
@@ -50,7 +82,7 @@ export async function POST(request: Request) {
         {
           error:
             authErr?.message ||
-            "Could not create staff login (email may already be in use).",
+            `Username "${input.username}" could not be created. Try another username.`,
         },
         { status: 400 }
       );
@@ -58,12 +90,23 @@ export async function POST(request: Request) {
 
     const userId = createdUser.user.id;
 
-    await admin.from("profiles").upsert({
+    const { error: profileErr } = await admin.from("profiles").upsert({
       id: userId,
       full_name: input.fullName,
-      email: input.email,
+      email: internalEmail,
+      username: input.username,
       is_super_admin: false,
     });
+
+    if (profileErr) {
+      await admin.auth.admin.deleteUser(userId);
+      return NextResponse.json(
+        {
+          error: `Username "${input.username}" is already taken. Please try another (e.g., ${input.username}1).`,
+        },
+        { status: 409 }
+      );
+    }
 
     const { error: memberErr } = await admin.from("restaurant_members").insert({
       restaurant_id: restaurantId,
@@ -87,11 +130,14 @@ export async function POST(request: Request) {
       action: "staff.created",
       entityType: "restaurant_member",
       entityId: userId,
-      metadata: { staffEmail: input.email, roleCode: input.roleCode },
+      metadata: { staffUsername: input.username, roleCode: input.roleCode },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
-    return NextResponse.json({ ok: true }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, username: input.username },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("Create staff error:", err);
     return NextResponse.json(
@@ -120,7 +166,6 @@ export async function PATCH(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
-    // Verify member strictly belongs to this owner's restaurant and is not the owner themselves
     const { data: existing } = await admin
       .from("restaurant_members")
       .select("id, user_id, role_code, is_active")

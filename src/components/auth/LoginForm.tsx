@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Lock, Mail, UtensilsCrossed } from "lucide-react";
+import { Eye, EyeOff, Lock, User, UtensilsCrossed } from "lucide-react";
 
 interface LoginFormProps {
   initialNotice?: string | null;
@@ -10,8 +10,9 @@ interface LoginFormProps {
 
 export function LoginForm({ initialNotice }: LoginFormProps) {
   const router = useRouter();
-  const [email, setEmail] = useState("");
+  const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(initialNotice || null);
   const [loading, setLoading] = useState(false);
 
@@ -24,7 +25,7 @@ export function LoginForm({ initialNotice }: LoginFormProps) {
       const res = await fetch("/api/auth/login", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ identifier, password }),
       });
 
       const data = await res.json();
@@ -68,21 +69,21 @@ export function LoginForm({ initialNotice }: LoginFormProps) {
       <form onSubmit={handleSubmit} className="mt-6 space-y-4">
         <div>
           <label
-            htmlFor="email"
+            htmlFor="identifier"
             className="block text-sm font-medium text-slate-700"
           >
-            Email Address
+            Username or Email
           </label>
           <div className="relative mt-1.5">
-            <Mail className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
+            <User className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
             <input
-              id="email"
-              type="email"
+              id="identifier"
+              type="text"
               required
-              autoComplete="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="owner@restaurant.com"
+              autoComplete="username"
+              value={identifier}
+              onChange={(e) => setIdentifier(e.target.value)}
+              placeholder="e.g., rahul or admin@email.com"
               className="w-full rounded-xl border border-slate-300 py-3 pl-11 pr-4 text-base text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200"
             />
           </div>
@@ -99,14 +100,26 @@ export function LoginForm({ initialNotice }: LoginFormProps) {
             <Lock className="pointer-events-none absolute left-3.5 top-3.5 h-5 w-5 text-slate-400" />
             <input
               id="password"
-              type="password"
+              type={showPassword ? "text" : "password"}
               required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full rounded-xl border border-slate-300 py-3 pl-11 pr-4 text-base text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200"
+              className="w-full rounded-xl border border-slate-300 py-3 pl-11 pr-12 text-base text-slate-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-200"
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((prev) => !prev)}
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="absolute right-3 top-3 rounded-lg p-1 text-slate-500 hover:bg-slate-100"
+            >
+              {showPassword ? (
+                <EyeOff className="h-5 w-5" />
+              ) : (
+                <Eye className="h-5 w-5" />
+              )}
+            </button>
           </div>
         </div>
 

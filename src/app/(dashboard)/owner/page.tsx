@@ -8,6 +8,7 @@ import {
   type OwnerSettingsData,
   type StaffMemberItem,
 } from "@/components/owner/OwnerSettingsWorkspace";
+import { isSyntheticAuthEmail } from "@/lib/auth/username";
 
 async function OwnerPageContent() {
   const auth = await requireRestaurantRolePage(["owner"]);
@@ -37,6 +38,7 @@ async function OwnerPageContent() {
         is_active,
         profiles (
           full_name,
+          username,
           email
         )
       `
@@ -55,11 +57,13 @@ async function OwnerPageContent() {
 
   const staff: StaffMemberItem[] = (membersRes.data || []).map((row) => {
     const profile = Array.isArray(row.profiles) ? row.profiles[0] : row.profiles;
+    const rawEmail = profile?.email || "";
     return {
       id: row.id,
       userId: row.user_id,
       fullName: profile?.full_name || "Staff",
-      email: profile?.email || "",
+      username: profile?.username || null,
+      email: isSyntheticAuthEmail(rawEmail) ? "" : rawEmail,
       roleCode: row.role_code as StaffMemberItem["roleCode"],
       isActive: row.is_active,
     };

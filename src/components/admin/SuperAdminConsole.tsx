@@ -39,6 +39,7 @@ export function SuperAdminConsole({
   const [phone, setPhone] = useState("");
   const [address, setAddress] = useState("");
   const [ownerFullName, setOwnerFullName] = useState("");
+  const [ownerUsername, setOwnerUsername] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerPassword, setOwnerPassword] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -72,6 +73,7 @@ export function SuperAdminConsole({
           phone,
           address,
           ownerFullName,
+          ownerUsername,
           ownerEmail,
           ownerPassword,
         }),
@@ -82,13 +84,14 @@ export function SuperAdminConsole({
       } else {
         setMessage({
           type: "ok",
-          text: `Restaurant "${data.restaurant.name}" created! Owner can now log in at /login.`,
+          text: `Restaurant "${data.restaurant.name}" created! Owner can log in with username "${data.ownerUsername}" at /login.`,
         });
         setName("");
         setSlug("");
         setPhone("");
         setAddress("");
         setOwnerFullName("");
+        setOwnerUsername("");
         setOwnerEmail("");
         setOwnerPassword("");
         router.refresh();
@@ -240,19 +243,32 @@ export function SuperAdminConsole({
 
           <div>
             <label className="block text-sm font-medium text-slate-700">
-              Owner Login Email *
+              Owner Login Username * (unique globally)
+            </label>
+            <input
+              type="text"
+              required
+              value={ownerUsername}
+              onChange={(e) => setOwnerUsername(e.target.value.toLowerCase().replace(/\s+/g, ""))}
+              placeholder="e.g., rajesh.spice"
+              className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm outline-none focus:border-orange-500"
+            />
+          </div>
+
+          <div>
+            <label className="block text-sm font-medium text-slate-700">
+              Owner Email (optional)
             </label>
             <input
               type="email"
-              required
               value={ownerEmail}
               onChange={(e) => setOwnerEmail(e.target.value)}
-              placeholder="owner@spicegarden.in"
+              placeholder="Optional — owner can log in with username"
               className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500"
             />
           </div>
 
-          <div className="sm:col-span-2">
+          <div>
             <label className="block text-sm font-medium text-slate-700">
               Owner Initial Password * (min 8 characters)
             </label>

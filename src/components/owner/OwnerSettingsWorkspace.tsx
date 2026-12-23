@@ -51,6 +51,7 @@ export interface StaffMemberItem {
   id: string;
   userId: string;
   fullName: string;
+  username: string | null;
   email: string;
   roleCode: "owner" | "cashier" | "waiter" | "kitchen";
   isActive: boolean;
@@ -128,9 +129,9 @@ export function OwnerSettingsWorkspace({
     settings.feature_flags?.counter_upi ?? true
   );
 
-  // Add Staff state
+  // Add Staff state (Username + Password)
   const [staffName, setStaffName] = useState("");
-  const [staffEmail, setStaffEmail] = useState("");
+  const [staffUsername, setStaffUsername] = useState("");
   const [staffPassword, setStaffPassword] = useState("");
   const [staffRole, setStaffRole] = useState<"cashier" | "waiter" | "kitchen">("cashier");
   const [addingStaff, setAddingStaff] = useState(false);
@@ -236,7 +237,7 @@ export function OwnerSettingsWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           fullName: staffName,
-          email: staffEmail,
+          username: staffUsername,
           password: staffPassword,
           roleCode: staffRole,
         }),
@@ -247,10 +248,10 @@ export function OwnerSettingsWorkspace({
       } else {
         setNotice({
           type: "ok",
-          text: `Staff account created for ${staffName} (${staffRole}).`,
+          text: `Staff account created! ${staffName} (${staffRole}) can log in with username "${data.username}".`,
         });
         setStaffName("");
-        setStaffEmail("");
+        setStaffUsername("");
         setStaffPassword("");
         router.refresh();
       }
@@ -784,7 +785,7 @@ export function OwnerSettingsWorkspace({
         </form>
       ) : (
         <div className="space-y-6">
-          {/* Add Staff Form */}
+          {/* Add Staff Form (Username + Password) */}
           <form
             onSubmit={handleAddStaff}
             className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
@@ -795,6 +796,10 @@ export function OwnerSettingsWorkspace({
                 Add Staff Member (Cashier / Waiter / Kitchen)
               </h2>
             </div>
+            <p className="mt-1 text-xs text-slate-500">
+              No email needed! Give each staff member a unique username (saved
+              in lowercase, no spaces).
+            </p>
 
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
               <div>
@@ -806,7 +811,7 @@ export function OwnerSettingsWorkspace({
                   required
                   value={staffName}
                   onChange={(e) => setStaffName(e.target.value)}
-                  placeholder="Karan Mehta"
+                  placeholder="e.g., Rahul Parmar"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                 />
               </div>
@@ -830,15 +835,19 @@ export function OwnerSettingsWorkspace({
               </div>
               <div>
                 <label className="block text-sm font-medium text-slate-700">
-                  Login Email *
+                  Login Username * (unique across all cafes)
                 </label>
                 <input
-                  type="email"
+                  type="text"
                   required
-                  value={staffEmail}
-                  onChange={(e) => setStaffEmail(e.target.value)}
-                  placeholder="cashier@restaurant.com"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  value={staffUsername}
+                  onChange={(e) =>
+                    setStaffUsername(
+                      e.target.value.toLowerCase().replace(/\s+/g, "")
+                    )
+                  }
+                  placeholder="e.g., rahul or meer.waiter"
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm"
                 />
               </div>
               <div>
@@ -889,7 +898,11 @@ export function OwnerSettingsWorkspace({
                         </span>
                       )}
                     </div>
-                    <p className="text-xs text-slate-500">{m.email}</p>
+                    <p className="font-mono text-xs text-slate-500">
+                      {m.username ? `@${m.username}` : ""}
+                      {m.username && m.email ? " • " : ""}
+                      {m.email}
+                    </p>
                   </div>
 
                   {m.userId !== currentUserId && (
