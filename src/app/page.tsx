@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 export default function HomePage() {
   const supabaseConfigured = Boolean(
     process.env.NEXT_PUBLIC_SUPABASE_URL &&
@@ -6,10 +8,10 @@ export default function HomePage() {
   );
 
   const modules = [
-    { name: "Customer QR Menu", phase: "Phase 5", status: "Upcoming" },
-    { name: "Security Modes (OTP & Smart GPS)", phase: "Phase 6", status: "Upcoming" },
-    { name: "Cashier, Kitchen & Waiter Dashboards", phase: "Phase 7", status: "Upcoming" },
-    { name: "Combined Billing & PDF Receipt", phase: "Phase 8", status: "Upcoming" },
+    { name: "Auth, Roles, Super Admin & Owner Settings", phase: "Phase 2", status: "Active" },
+    { name: "Menu Management & Image Upload", phase: "Phase 3", status: "Next" },
+    { name: "Tables, QR Codes & Printable PDF", phase: "Phase 4", status: "Upcoming" },
+    { name: "Customer Menu, Security Modes & Dashboards", phase: "Phases 5-8", status: "Upcoming" },
   ];
 
   return (
@@ -39,9 +41,19 @@ export default function HomePage() {
         </div>
 
         <p className="mt-4 text-sm leading-relaxed text-slate-600">
-          Phase 0 base setup is running successfully. Powerful technology,
-          simple experience, zero unnecessary complexity.
+          Powerful technology. Simple experience. Zero unnecessary complexity.
+          Customers scan the table QR to order with zero login; restaurant
+          teams sign in below.
         </p>
+
+        <div className="mt-6 flex flex-wrap gap-3">
+          <Link
+            href="/login"
+            className="inline-flex items-center justify-center rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-orange-700"
+          >
+            Staff / Owner / Admin Login
+          </Link>
+        </div>
 
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
           {modules.map((mod) => (
@@ -55,11 +67,6 @@ export default function HomePage() {
               </p>
             </div>
           ))}
-        </div>
-
-        <div className="mt-6 rounded-xl bg-slate-900 p-4 text-xs text-slate-200">
-          Health check endpoint:{" "}
-          <code className="font-mono text-orange-300">/api/health</code>
         </div>
       </div>
     </main>
