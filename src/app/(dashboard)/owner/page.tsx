@@ -10,6 +10,7 @@ import {
 } from "@/components/owner/OwnerSettingsWorkspace";
 import { computeSalesAnalytics } from "@/lib/analytics/sales";
 import { isSyntheticAuthEmail } from "@/lib/auth/username";
+import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
 
 async function OwnerPageContent() {
   const auth = await requireRestaurantRolePage(["owner"]);
@@ -88,12 +89,7 @@ async function OwnerPageContent() {
         userName={auth.fullName}
         roleBadge="OWNER"
         accentColor={restaurantRes.data.primary_color}
-        navItems={[
-          { label: "Owner Panel & Charts", href: "/owner" },
-          { label: "Cashier Monitor", href: "/cashier" },
-          { label: "Kitchen Monitor", href: "/kitchen" },
-          { label: "Waiter Monitor", href: "/waiter" },
-        ]}
+        navItems={OWNER_NAV_ITEMS}
       />
       <OwnerSettingsWorkspace
         restaurant={restaurantRes.data as OwnerRestaurantData}

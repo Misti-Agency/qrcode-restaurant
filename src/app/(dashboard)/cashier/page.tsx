@@ -4,14 +4,13 @@ import { requireRestaurantRolePage } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { computeCashierTodaySplit } from "@/lib/analytics/sales";
+import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
 
 async function CashierContent() {
   const auth = await requireRestaurantRolePage(["owner", "cashier"]);
   const isOwner = auth.membership.roleCode === "owner";
   const supabase = await createServerSupabaseClient();
 
-  // Only fetch recent bills (last 48h window) and compute STRICTLY TODAY's split on server.
-  // Cashier NEVER receives yesterday, monthly, or chart data.
   const sinceIso = new Date(Date.now() - 48 * 60 * 60 * 1000).toISOString();
   const { data: recentBills } = await supabase
     .from("bills")
@@ -35,17 +34,11 @@ async function CashierContent() {
         accentColor={auth.membership.restaurant.primaryColor}
         navItems={
           isOwner
-            ? [
-                { label: "Owner Panel & Charts", href: "/owner" },
-                { label: "Cashier Monitor", href: "/cashier" },
-                { label: "Kitchen Monitor", href: "/kitchen" },
-                { label: "Waiter Monitor", href: "/waiter" },
-              ]
+            ? OWNER_NAV_ITEMS
             : [{ label: "Cashier Counter", href: "/cashier" }]
         }
       />
       <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-        {/* Strict Today-Only Counter Collection (Cash / Online UPI / Card) */}
         <section className="rounded-2xl border border-slate-200 bg-white p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>

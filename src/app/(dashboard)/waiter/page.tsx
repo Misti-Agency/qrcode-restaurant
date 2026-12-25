@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import { requireRestaurantRolePage } from "@/lib/auth/guards";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
 
 async function WaiterContent() {
   const auth = await requireRestaurantRolePage(["owner", "waiter"]);
@@ -14,16 +15,7 @@ async function WaiterContent() {
         userName={auth.fullName}
         roleBadge={auth.membership.roleCode.toUpperCase()}
         accentColor={auth.membership.restaurant.primaryColor}
-        navItems={
-          isOwner
-            ? [
-                { label: "Owner Panel & Charts", href: "/owner" },
-                { label: "Cashier Monitor", href: "/cashier" },
-                { label: "Kitchen Monitor", href: "/kitchen" },
-                { label: "Waiter Monitor", href: "/waiter" },
-              ]
-            : []
-        }
+        navItems={isOwner ? OWNER_NAV_ITEMS : []}
       />
       <main className="mx-auto max-w-4xl px-4 py-8">
         <div className="rounded-2xl border border-slate-200 bg-white p-6">
