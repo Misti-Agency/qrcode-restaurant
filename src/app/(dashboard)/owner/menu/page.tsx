@@ -33,7 +33,7 @@ async function OwnerMenuContent() {
       supabase
         .from("menu_items")
         .select(
-          "id, category_id, name_en, name_gu, name_hi, description_en, description_gu, description_hi, base_price, dietary_type, image_url, is_available, is_active, sort_order"
+          "id, category_id, name_en, name_gu, name_hi, description_en, description_gu, description_hi, portion_label, base_price, dietary_type, image_url, is_available, is_active, allow_addons, allow_instructions, sort_order"
         )
         .eq("restaurant_id", restaurantId)
         .order("sort_order", { ascending: true })
@@ -47,7 +47,9 @@ async function OwnerMenuContent() {
         .order("sort_order", { ascending: true }),
       supabase
         .from("add_ons")
-        .select("id, name_en, name_gu, name_hi, price, is_available")
+        .select(
+          "id, name_en, name_gu, name_hi, portion_label, price, is_available, auto_attach"
+        )
         .eq("restaurant_id", restaurantId)
         .order("created_at", { ascending: true }),
       supabase
@@ -89,11 +91,14 @@ async function OwnerMenuContent() {
     description_en: item.description_en,
     description_gu: item.description_gu,
     description_hi: item.description_hi,
+    portion_label: item.portion_label ?? null,
     base_price: Number(item.base_price) || 0,
     dietary_type: item.dietary_type as DietaryType,
     image_url: item.image_url,
     is_available: item.is_available,
     is_active: item.is_active,
+    allow_addons: item.allow_addons ?? true,
+    allow_instructions: item.allow_instructions ?? true,
     sort_order: item.sort_order,
     variants: variantsByItem.get(item.id) || [],
     addOnIds: addOnLinksByItem.get(item.id) || [],
@@ -104,15 +109,17 @@ async function OwnerMenuContent() {
     name_en: a.name_en,
     name_gu: a.name_gu,
     name_hi: a.name_hi,
+    portion_label: a.portion_label ?? null,
     price: Number(a.price) || 0,
     is_available: a.is_available,
+    auto_attach: a.auto_attach ?? true,
   }));
 
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
         title={auth.membership.restaurant.name}
-        subtitle="Menu Manager (Categories, Dishes, Variants, Add-ons & Photos)"
+        subtitle="All-in-One Smart Menu Builder (Worldwide Catalog • Auto-Translate)"
         userName={auth.fullName}
         roleBadge="OWNER"
         accentColor={auth.membership.restaurant.primaryColor}
@@ -133,7 +140,7 @@ export default function OwnerMenuPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center text-sm text-slate-500">
-          Loading Menu Manager...
+          Loading Smart Menu Builder...
         </div>
       }
     >

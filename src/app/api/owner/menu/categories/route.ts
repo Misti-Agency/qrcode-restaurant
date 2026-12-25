@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
 import { autoTranslateTriple } from "@/lib/i18n/autoTranslate";
 
@@ -45,9 +45,9 @@ export async function POST(request: Request) {
     };
 
     const restaurantId = guard.auth.membership.restaurantId;
-    const supabase = await createServerSupabaseClient();
+    const admin = createAdminSupabaseClient();
 
-    const { data, error } = await supabase
+    const { data, error } = await admin
       .from("menu_categories")
       .insert({
         restaurant_id: restaurantId,
@@ -103,7 +103,7 @@ export async function PATCH(request: Request) {
 
     const d = parsed.data;
     const restaurantId = guard.auth.membership.restaurantId;
-    const supabase = await createServerSupabaseClient();
+    const admin = createAdminSupabaseClient();
 
     const payload: Record<string, unknown> = {};
     if (d.name !== undefined) {
@@ -119,7 +119,7 @@ export async function PATCH(request: Request) {
     if (d.sortOrder !== undefined) payload.sort_order = d.sortOrder;
     if (d.isActive !== undefined) payload.is_active = d.isActive;
 
-    const { error } = await supabase
+    const { error } = await admin
       .from("menu_categories")
       .update(payload)
       .eq("id", d.id)
@@ -164,9 +164,9 @@ export async function DELETE(request: Request) {
     }
 
     const restaurantId = guard.auth.membership.restaurantId;
-    const supabase = await createServerSupabaseClient();
+    const admin = createAdminSupabaseClient();
 
-    const { error } = await supabase
+    const { error } = await admin
       .from("menu_categories")
       .delete()
       .eq("id", parsed.data.id)

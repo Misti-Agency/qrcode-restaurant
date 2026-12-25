@@ -26,8 +26,10 @@ export interface MenuAddOnItem {
   name_en: string;
   name_gu: string | null;
   name_hi: string | null;
+  portion_label: string | null;
   price: number;
   is_available: boolean;
+  auto_attach: boolean;
 }
 
 export interface MenuDishItem {
@@ -39,11 +41,14 @@ export interface MenuDishItem {
   description_en: string | null;
   description_gu: string | null;
   description_hi: string | null;
+  portion_label: string | null;
   base_price: number;
   dietary_type: DietaryType;
   image_url: string | null;
   is_available: boolean;
   is_active: boolean;
+  allow_addons: boolean;
+  allow_instructions: boolean;
   sort_order: number;
   variants: MenuVariantItem[];
   addOnIds: string[];

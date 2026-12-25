@@ -4,18 +4,25 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  FolderPlus,
+  ChevronDown,
+  ChevronUp,
   ImagePlus,
   Languages,
-  Layers,
+  MessageSquareText,
   Pencil,
   Plus,
   Search,
+  Settings2,
   Sparkles,
   Trash2,
   Utensils,
   X,
 } from "lucide-react";
+import {
+  searchWorldwideCategories,
+  searchWorldwideDishes,
+  searchWorldwideExtras,
+} from "@/lib/catalog/worldwideMenu";
 import type {
   DietaryType,
   MenuAddOnItem,
@@ -38,7 +45,6 @@ interface DraftVariant {
   isAvailable: boolean;
 }
 
-type MenuTab = "dishes" | "categories" | "addons";
 type PricingMode = "single" | "half_full" | "custom";
 
 function DietaryBadge({ type }: { type: DietaryType }) {
@@ -73,25 +79,33 @@ export function MenuManagerWorkspace({
   addOns,
 }: MenuManagerWorkspaceProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<MenuTab>("dishes");
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Filters
+  // Saved Add-ons list synced locally so inline creation reflects immediately
+  const [localAddOns, setLocalAddOns] = useState<MenuAddOnItem[]>(addOns);
+
+  // Live Menu filters
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [togglingDishId, setTogglingDishId] = useState<string | null>(null);
+  const [showManageDrawer, setShowManageDrawer] = useState(false);
 
-  // Dish Form state (Clean 1-box input + 1-tap Half & Full)
-  const [showDishForm, setShowDishForm] = useState(false);
+  // Unified Step-by-Step Dish Form State (always open when 0 dishes so owner starts right away)
+  const [showDishForm, setShowDishForm] = useState(dishes.length === 0);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
-  const [dishCategoryId, setDishCategoryId] = useState<string>(categories[0]?.id || "");
+
+  // Step 1 & 2: Category & Dish autocomplete
+  const [categoryInput, setCategoryInput] = useState(categories[0]?.name_en || "");
+  const [showCatDropdown, setShowCatDropdown] = useState(false);
   const [dishName, setDishName] = useState("");
+  const [showDishDropdown, setShowDishDropdown] = useState(false);
   const [dishDesc, setDishDesc] = useState("");
+  const [dishPortion, setDishPortion] = useState("");
   const [dishDietary, setDishDietary] = useState<DietaryType>("veg");
   const [dishImageUrl, setDishImageUrl] = useState("");
   const [dishAvailable, setDishAvailable] = useState(true);
 
-  // Portion / Quantity Pricing Mode
+  // Step 4: Pricing (Single / Half & Full / Custom)
   const [pricingMode, setPricingMode] = useState<PricingMode>("single");
   const [singlePrice, setSinglePrice] = useState("");
   const [halfPrice, setHalfPrice] = useState("");
@@ -99,39 +113,40 @@ export function MenuManagerWorkspace({
   const [halfVariantId, setHalfVariantId] = useState<string | undefined>(undefined);
   const [fullVariantId, setFullVariantId] = useState<string | undefined>(undefined);
   const [customVariants, setCustomVariants] = useState<DraftVariant[]>([]);
-  const [dishAddOnIds, setDishAddOnIds] = useState<string[]>([]);
 
-  // Optional translation fine-tune on edit
-  const [showManualFix, setShowManualFix] = useState(false);
-  const [manualNameGu, setManualNameGu] = useState("");
-  const [manualNameHi, setManualNameHi] = useState("");
+  // Step 5: Extras / Add-ons (Zomato-style checkbox + auto-carry to future dishes)
+  const [allowAddons, setAllowAddons] = useState(true);
+  const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(
+    addOns.filter((a) => a.auto_attach).map((a) => a.id)
+  );
+  const [extraNameInput, setExtraNameInput] = useState("");
+  const [showExtraDropdown, setShowExtraDropdown] = useState(false);
+  const [extraPortionInput, setExtraPortionInput] = useState("");
+  const [extraPriceInput, setExtraPriceInput] = useState("");
+  const [addingExtra, setAddingExtra] = useState(false);
+
+  // Step 6: Customer Special Instructions checkbox (for QR menu)
+  const [allowInstructions, setAllowInstructions] = useState(true);
 
   const [uploadingImage, setUploadingImage] = useState(false);
   const [savingDish, setSavingDish] = useState(false);
 
-  // Category Form state (1 single Name box)
-  const [catName, setCatName] = useState("");
-  const [catSortOrder, setCatSortOrder] = useState("0");
-  const [savingCat, setSavingCat] = useState(false);
-  const [editingCatId, setEditingCatId] = useState<string | null>(null);
-  const [editCatName, setEditCatName] = useState("");
-  const [editCatSort, setEditCatSort] = useState("0");
+  // Keep synced if props refresh
+  const activeAddOns = localAddOns.length >= addOns.length ? localAddOns : addOns;
 
-  // Add-on Form state (1 single Name box)
-  const [addonName, setAddonName] = useState("");
-  const [addonPrice, setAddonPrice] = useState("");
-  const [savingAddon, setSavingAddon] = useState(false);
+  const existingCatNames = categories.map((c) => c.name_en);
+  const categorySuggestions = searchWorldwideCategories(categoryInput, existingCatNames);
+  const dishSuggestions = searchWorldwideDishes(dishName);
+  const extraSuggestions = searchWorldwideExtras(extraNameInput);
 
-  function openNewDishForm() {
+  function resetFormForNewDish() {
     setNotice(null);
     setEditingDishId(null);
-    setDishCategoryId(
-      selectedCategoryFilter !== "all"
-        ? selectedCategoryFilter
-        : categories[0]?.id || ""
-    );
+    const filterCat = categories.find((c) => c.id === selectedCategoryFilter);
+    setCategoryInput(filterCat?.name_en || categories[0]?.name_en || "");
     setDishName("");
     setDishDesc("");
+    setDishPortion("");
     setDishDietary("veg");
     setDishImageUrl("");
     setDishAvailable(true);
@@ -142,10 +157,10 @@ export function MenuManagerWorkspace({
     setHalfVariantId(undefined);
     setFullVariantId(undefined);
     setCustomVariants([]);
-    setDishAddOnIds([]);
-    setShowManualFix(false);
-    setManualNameGu("");
-    setManualNameHi("");
+    // Auto-select all saved restaurant extras for every new dish!
+    setAllowAddons(true);
+    setSelectedAddOnIds(activeAddOns.filter((a) => a.auto_attach).map((a) => a.id));
+    setAllowInstructions(true);
     setShowDishForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -153,16 +168,17 @@ export function MenuManagerWorkspace({
   function openEditDishForm(dish: MenuDishItem) {
     setNotice(null);
     setEditingDishId(dish.id);
-    setDishCategoryId(dish.category_id);
+    const cat = categories.find((c) => c.id === dish.category_id);
+    setCategoryInput(cat?.name_en || "");
     setDishName(dish.name_en);
     setDishDesc(dish.description_en || "");
+    setDishPortion(dish.portion_label || "");
     setDishDietary(dish.dietary_type);
     setDishImageUrl(dish.image_url || "");
     setDishAvailable(dish.is_available);
-    setDishAddOnIds(dish.addOnIds);
-    setShowManualFix(false);
-    setManualNameGu(dish.name_gu || "");
-    setManualNameHi(dish.name_hi || "");
+    setAllowAddons(dish.allow_addons);
+    setSelectedAddOnIds(dish.addOnIds);
+    setAllowInstructions(dish.allow_instructions);
 
     const halfVar = dish.variants.find(
       (v) => v.name_en.trim().toLowerCase() === "half"
@@ -212,7 +228,6 @@ export function MenuManagerWorkspace({
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-
     if (file.size > 2 * 1024 * 1024) {
       setNotice({ type: "err", text: "Photo must be smaller than 2 MB." });
       return;
@@ -223,7 +238,6 @@ export function MenuManagerWorkspace({
     try {
       const formData = new FormData();
       formData.append("file", file);
-
       const res = await fetch("/api/owner/menu/upload", {
         method: "POST",
         body: formData,
@@ -233,7 +247,7 @@ export function MenuManagerWorkspace({
         setNotice({ type: "err", text: data.error || "Image upload failed." });
       } else {
         setDishImageUrl(data.url);
-        setNotice({ type: "ok", text: "Photo uploaded! Tap Save Dish below to keep it." });
+        setNotice({ type: "ok", text: "Photo uploaded! Tap Save Dish below to save." });
       }
     } catch {
       setNotice({ type: "err", text: "Network error while uploading image." });
@@ -241,6 +255,68 @@ export function MenuManagerWorkspace({
       setUploadingImage(false);
       e.target.value = "";
     }
+  }
+
+  async function handleQuickAddExtra() {
+    if (!extraNameInput.trim()) {
+      setNotice({ type: "err", text: "Please type or pick an Extra item name first." });
+      return;
+    }
+    const priceNum = Number(extraPriceInput);
+    if (!Number.isFinite(priceNum) || priceNum < 0 || extraPriceInput.trim() === "") {
+      setNotice({ type: "err", text: "Please enter a valid price for the extra item (e.g., 40)." });
+      return;
+    }
+
+    setNotice(null);
+    setAddingExtra(true);
+    try {
+      const res = await fetch("/api/owner/menu/addons", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: extraNameInput.trim(),
+          portionLabel: extraPortionInput.trim() || null,
+          price: priceNum,
+          autoAttach: true,
+          applyToExistingDishes: true,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.addOn) {
+        setNotice({ type: "err", text: data.error || "Could not add extra." });
+      } else {
+        const created: MenuAddOnItem = {
+          id: data.addOn.id,
+          name_en: data.addOn.name_en,
+          name_gu: data.addOn.name_gu,
+          name_hi: data.addOn.name_hi,
+          portion_label: data.addOn.portion_label ?? null,
+          price: Number(data.addOn.price) || 0,
+          is_available: true,
+          auto_attach: true,
+        };
+        setLocalAddOns((prev) => [...prev, created]);
+        setSelectedAddOnIds((prev) => [...prev, created.id]);
+        setExtraNameInput("");
+        setExtraPortionInput("");
+        setExtraPriceInput("");
+        setShowExtraDropdown(false);
+        setNotice({
+          type: "ok",
+          text: `"${created.name_en}" saved! It will automatically appear on this dish and all future dishes.`,
+        });
+        router.refresh();
+      }
+    } finally {
+      setAddingExtra(false);
+    }
+  }
+
+  function toggleDishAddOn(id: string) {
+    setSelectedAddOnIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
+    );
   }
 
   function addCustomSizeRow() {
@@ -274,15 +350,15 @@ export function MenuManagerWorkspace({
     setCustomVariants((prev) => prev.filter((_, i) => i !== idx));
   }
 
-  function toggleDishAddOn(id: string) {
-    setDishAddOnIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]
-    );
-  }
-
   async function handleSaveDish(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
+
+    if (!categoryInput.trim()) {
+      setNotice({ type: "err", text: "Please select or type a Category." });
+      return;
+    }
+
     setSavingDish(true);
 
     let variantsPayload: Array<{
@@ -296,7 +372,7 @@ export function MenuManagerWorkspace({
 
     if (pricingMode === "single") {
       basePriceNumber = Number(singlePrice);
-      if (!Number.isFinite(basePriceNumber) || basePriceNumber < 0) {
+      if (!Number.isFinite(basePriceNumber) || basePriceNumber < 0 || singlePrice.trim() === "") {
         setNotice({ type: "err", text: "Please enter a valid price." });
         setSavingDish(false);
         return;
@@ -304,7 +380,14 @@ export function MenuManagerWorkspace({
     } else if (pricingMode === "half_full") {
       const h = Number(halfPrice);
       const f = Number(fullPrice);
-      if (!Number.isFinite(h) || h < 0 || !Number.isFinite(f) || f < 0) {
+      if (
+        !Number.isFinite(h) ||
+        h < 0 ||
+        halfPrice.trim() === "" ||
+        !Number.isFinite(f) ||
+        f < 0 ||
+        fullPrice.trim() === ""
+      ) {
         setNotice({ type: "err", text: "Please enter valid Half and Full prices." });
         setSavingDish(false);
         return;
@@ -317,7 +400,10 @@ export function MenuManagerWorkspace({
     } else {
       const cleaned = customVariants.filter((v) => v.name.trim() !== "");
       if (cleaned.length === 0) {
-        setNotice({ type: "err", text: "Please add at least one size or switch to Single Price." });
+        setNotice({
+          type: "err",
+          text: "Please add at least one size or switch to Single Price.",
+        });
         setSavingDish(false);
         return;
       }
@@ -331,20 +417,25 @@ export function MenuManagerWorkspace({
       basePriceNumber = Math.min(...variantsPayload.map((v) => v.price));
     }
 
+    const matchedExistingCat = categories.find(
+      (c) => c.name_en.trim().toLowerCase() === categoryInput.trim().toLowerCase()
+    );
+
     const payload = {
       id: editingDishId || undefined,
-      categoryId: dishCategoryId,
-      name: dishName,
-      description: dishDesc || null,
+      categoryId: matchedExistingCat?.id || null,
+      categoryName: categoryInput.trim(),
+      name: dishName.trim(),
+      description: dishDesc.trim() || null,
+      portionLabel: dishPortion.trim() || null,
       basePrice: basePriceNumber,
       dietaryType: dishDietary,
       imageUrl: dishImageUrl || null,
       isAvailable: dishAvailable,
+      allowAddons,
+      allowInstructions,
       variants: variantsPayload,
-      addOnIds: dishAddOnIds,
-      useManualTranslations: showManualFix,
-      manualNameGu: showManualFix ? manualNameGu || null : null,
-      manualNameHi: showManualFix ? manualNameHi || null : null,
+      addOnIds: allowAddons ? selectedAddOnIds : [],
     };
 
     try {
@@ -360,8 +451,8 @@ export function MenuManagerWorkspace({
         setNotice({
           type: "ok",
           text: editingDishId
-            ? "Dish updated & auto-translated for EN / GU / HI customers!"
-            : "Dish added & auto-translated for EN / GU / HI customers!",
+            ? `"${dishName}" updated & auto-translated for EN / GU / HI!`
+            : `"${dishName}" added to menu! Ready to add your next dish.`,
         });
         setShowDishForm(false);
         setEditingDishId(null);
@@ -376,7 +467,6 @@ export function MenuManagerWorkspace({
 
   async function handleQuickStockToggle(dish: MenuDishItem) {
     setTogglingDishId(dish.id);
-    setNotice(null);
     try {
       const res = await fetch("/api/owner/menu/items", {
         method: "PATCH",
@@ -387,12 +477,7 @@ export function MenuManagerWorkspace({
           isAvailable: !dish.is_available,
         }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Failed to update stock." });
-      } else {
-        router.refresh();
-      }
+      if (res.ok) router.refresh();
     } finally {
       setTogglingDishId(null);
     }
@@ -400,75 +485,33 @@ export function MenuManagerWorkspace({
 
   async function handleDeleteDish(dish: MenuDishItem) {
     if (!window.confirm(`Delete "${dish.name_en}" from your menu?`)) return;
-    setNotice(null);
     const res = await fetch("/api/owner/menu/items", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id: dish.id }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotice({ type: "err", text: data.error || "Could not delete dish." });
-    } else {
-      setNotice({ type: "ok", text: `"${dish.name_en}" removed from menu.` });
+    if (res.ok) {
+      setNotice({ type: "ok", text: `"${dish.name_en}" deleted.` });
       router.refresh();
     }
   }
 
-  // Category CRUD (1 box -> auto-translates)
-  async function handleCreateCategory(e: React.FormEvent) {
-    e.preventDefault();
-    setNotice(null);
-    setSavingCat(true);
-    try {
-      const res = await fetch("/api/owner/menu/categories", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: catName,
-          sortOrder: Number(catSortOrder) || 0,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Failed to add category." });
-      } else {
-        setNotice({
-          type: "ok",
-          text: `Category "${catName}" added & auto-translated! Now go to Dishes tab to add items & photos.`,
-        });
-        setCatName("");
-        setCatSortOrder(String((categories.length + 1) * 10));
-        router.refresh();
-      }
-    } finally {
-      setSavingCat(false);
-    }
-  }
-
-  async function handleSaveCategoryEdit(e: React.FormEvent, id: string) {
-    e.preventDefault();
-    setNotice(null);
-    const res = await fetch("/api/owner/menu/categories", {
-      method: "PATCH",
+  async function handleDeleteAddon(addon: MenuAddOnItem) {
+    if (!window.confirm(`Delete extra "${addon.name_en}" from all dishes?`)) return;
+    const res = await fetch("/api/owner/menu/addons", {
+      method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        id,
-        name: editCatName,
-        sortOrder: Number(editCatSort) || 0,
-      }),
+      body: JSON.stringify({ id: addon.id }),
     });
-    const data = await res.json();
-    if (!res.ok) {
-      setNotice({ type: "err", text: data.error || "Could not update category." });
-    } else {
-      setNotice({ type: "ok", text: "Category updated & auto-translated!" });
-      setEditingCatId(null);
+    if (res.ok) {
+      setLocalAddOns((prev) => prev.filter((a) => a.id !== addon.id));
+      setSelectedAddOnIds((prev) => prev.filter((id) => id !== addon.id));
+      setNotice({ type: "ok", text: `Extra "${addon.name_en}" deleted.` });
       router.refresh();
     }
   }
 
-  async function toggleCategoryActive(cat: MenuCategoryItem) {
+  async function handleToggleCategoryVisible(cat: MenuCategoryItem) {
     const res = await fetch("/api/owner/menu/categories", {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
@@ -479,11 +522,11 @@ export function MenuManagerWorkspace({
 
   async function handleDeleteCategory(cat: MenuCategoryItem) {
     const count = dishes.filter((d) => d.category_id === cat.id).length;
-    const warn =
+    const msg =
       count > 0
-        ? `Delete category "${cat.name_en}" AND its ${count} dishes inside it?`
+        ? `Delete category "${cat.name_en}" AND its ${count} dishes?`
         : `Delete category "${cat.name_en}"?`;
-    if (!window.confirm(warn)) return;
+    if (!window.confirm(msg)) return;
     const res = await fetch("/api/owner/menu/categories", {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
@@ -495,57 +538,8 @@ export function MenuManagerWorkspace({
     }
   }
 
-  // Add-on CRUD (1 box -> auto-translates)
-  async function handleCreateAddon(e: React.FormEvent) {
-    e.preventDefault();
-    setNotice(null);
-    setSavingAddon(true);
-    try {
-      const res = await fetch("/api/owner/menu/addons", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: addonName,
-          price: Number(addonPrice) || 0,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Could not create add-on." });
-      } else {
-        setNotice({ type: "ok", text: `Add-on "${addonName}" created & auto-translated!` });
-        setAddonName("");
-        setAddonPrice("");
-        router.refresh();
-      }
-    } finally {
-      setSavingAddon(false);
-    }
-  }
-
-  async function toggleAddonAvailable(addon: MenuAddOnItem) {
-    const res = await fetch("/api/owner/menu/addons", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: addon.id, isAvailable: !addon.is_available }),
-    });
-    if (res.ok) router.refresh();
-  }
-
-  async function handleDeleteAddon(addon: MenuAddOnItem) {
-    if (!window.confirm(`Delete add-on "${addon.name_en}"?`)) return;
-    const res = await fetch("/api/owner/menu/addons", {
-      method: "DELETE",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ id: addon.id }),
-    });
-    if (res.ok) {
-      setNotice({ type: "ok", text: `Add-on "${addon.name_en}" deleted.` });
-      router.refresh();
-    }
-  }
-
   const categoryNameMap = new Map(categories.map((c) => [c.id, c.name_en]));
+  const addOnMap = new Map(activeAddOns.map((a) => [a.id, a]));
 
   const filteredDishes = dishes.filter((d) => {
     if (selectedCategoryFilter !== "all" && d.category_id !== selectedCategoryFilter) {
@@ -563,90 +557,49 @@ export function MenuManagerWorkspace({
   });
 
   const inStockCount = dishes.filter((d) => d.is_available).length;
-  const outOfStockCount = dishes.length - inStockCount;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      {/* Auto-Translation Info Banner */}
-      <div className="flex flex-wrap items-center gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-        <Languages className="h-4 w-4 shrink-0 text-blue-600" />
+      {/* Top Bar: Summary + Primary Add Dish Button */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
+        <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
+          <div>
+            <span className="text-slate-500">Dishes: </span>
+            <strong className="text-slate-900">{dishes.length}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">In Stock: </span>
+            <strong className="text-emerald-700">{inStockCount}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">Categories: </span>
+            <strong className="text-slate-900">{categories.length}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">Saved Extras: </span>
+            <strong className="text-orange-600">{activeAddOns.length}</strong>
+          </div>
+        </div>
+
+        <button
+          type="button"
+          onClick={resetFormForNewDish}
+          className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-orange-700"
+        >
+          <Plus className="h-4 w-4" />
+          Add New Dish
+        </button>
+      </div>
+
+      {/* Auto-Language & Worldwide Catalog Info */}
+      <div className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
+        <Languages className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
         <p>
-          <strong>Auto-Language Ready:</strong> Type menu names in any language
-          you prefer (English, Gujarati, or Hindi). Misti Orders automatically
-          prepares all 3 languages so customers can switch language when they
-          scan the table QR.
+          <strong>All-in-One Worldwide Menu Builder:</strong> Just pick or type
+          any dish (even rough spellings like <em>&ldquo;nudools&rdquo;</em> or{" "}
+          <em>&ldquo;panir&rdquo;</em>) — categories, food type &amp; Gujarati /
+          Hindi translations happen automatically for your QR customers.
         </p>
-      </div>
-
-      {/* Menu Summary Stats */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Categories</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{categories.length}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Total Dishes</p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">{dishes.length}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">In Stock / Out</p>
-          <p className="mt-1 text-2xl font-bold text-emerald-600">
-            {inStockCount}
-            <span className="text-sm font-semibold text-red-500"> / {outOfStockCount}</span>
-          </p>
-        </div>
-        <div className="rounded-2xl border border-slate-200 bg-white p-4">
-          <p className="text-xs font-medium text-slate-500">Add-ons (Extras)</p>
-          <p className="mt-1 text-2xl font-bold text-orange-600">{addOns.length}</p>
-        </div>
-      </div>
-
-      {/* Menu Sub-Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
-          {[
-            {
-              key: "dishes" as const,
-              label: `Dishes (${dishes.length})`,
-              icon: <Utensils className="h-4 w-4" />,
-            },
-            {
-              key: "categories" as const,
-              label: `Categories (${categories.length})`,
-              icon: <Layers className="h-4 w-4" />,
-            },
-            {
-              key: "addons" as const,
-              label: `Add-ons (${addOns.length})`,
-              icon: <Sparkles className="h-4 w-4" />,
-            },
-          ].map((tab) => (
-            <button
-              key={tab.key}
-              type="button"
-              onClick={() => setActiveTab(tab.key)}
-              className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition ${
-                activeTab === tab.key
-                  ? "bg-slate-900 text-white"
-                  : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-              }`}
-            >
-              {tab.icon}
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {activeTab === "dishes" && categories.length > 0 && (
-          <button
-            type="button"
-            onClick={openNewDishForm}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-orange-700"
-          >
-            <Plus className="h-4 w-4" />
-            Add New Dish &amp; Photo
-          </button>
-        )}
       </div>
 
       {notice && (
@@ -662,768 +615,270 @@ export function MenuManagerWorkspace({
       )}
 
       {/* ==================================================================== */}
-      {/* TAB 1: DISHES                                                        */}
+      {/* ALL-IN-ONE STEP-BY-STEP ADD / EDIT DISH FORM                         */}
       {/* ==================================================================== */}
-      {activeTab === "dishes" && (
-        <div className="space-y-5">
-          {categories.length === 0 && (
-            <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center">
-              <p className="text-base font-bold text-amber-900">
-                Step 1: Create your first Menu Category first!
+      {showDishForm && (
+        <form
+          onSubmit={handleSaveDish}
+          className="space-y-5 rounded-2xl border-2 border-orange-200 bg-white p-5 shadow-xs sm:p-6"
+        >
+          <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-3">
+            <div>
+              <h2 className="text-lg font-bold text-slate-900">
+                {editingDishId ? "Edit Dish" : "Add New Dish (Step by Step)"}
+              </h2>
+              <p className="text-xs text-slate-500">
+                Everything in one place — no need to switch tabs.
               </p>
-              <p className="mt-1 text-sm text-amber-800">
-                Once you add a category (e.g., Starters, Pizza, Coffee), you can
-                add dishes with Photos and Half / Full prices here.
-              </p>
+            </div>
+            {dishes.length > 0 && (
               <button
                 type="button"
-                onClick={() => setActiveTab("categories")}
-                className="mt-4 inline-flex items-center gap-2 rounded-xl bg-amber-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-amber-700"
+                onClick={() => setShowDishForm(false)}
+                className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
               >
-                <FolderPlus className="h-4 w-4" />
-                Go to Categories Tab
+                <X className="h-5 w-5" />
               </button>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* Add / Edit Dish Form */}
-          {showDishForm && categories.length > 0 && (
-            <form
-              onSubmit={handleSaveDish}
-              className="rounded-2xl border-2 border-orange-200 bg-white p-5 shadow-xs sm:p-6"
-            >
-              <div className="flex items-center justify-between gap-3">
-                <h2 className="text-lg font-bold text-slate-900">
-                  {editingDishId ? "Edit Dish" : "Add New Dish"}
-                </h2>
-                <button
-                  type="button"
-                  onClick={() => setShowDishForm(false)}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100"
-                >
-                  <X className="h-5 w-5" />
-                </button>
-              </div>
-
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                {/* Dish Photo Upload — Right at Top so it's easy to find */}
-                <div className="sm:col-span-2 rounded-xl border border-slate-200 bg-slate-50 p-4">
-                  <div className="flex flex-wrap items-center gap-4">
-                    {dishImageUrl ? (
-                      <img
-                        src={dishImageUrl}
-                        alt="Dish preview"
-                        className="h-24 w-24 rounded-xl border border-slate-200 object-cover"
-                      />
-                    ) : (
-                      <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
-                        <ImagePlus className="h-7 w-7" />
-                      </div>
-                    )}
-                    <div className="flex-1 space-y-2">
-                      <p className="text-sm font-bold text-slate-900">
-                        Dish Photo (Optional — Add now or anytime later)
-                      </p>
-                      <p className="text-xs text-slate-500">
-                        Supports JPG, PNG, WebP up to 2 MB.
-                      </p>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-                          <ImagePlus className="h-4 w-4" />
-                          {uploadingImage
-                            ? "Uploading..."
-                            : dishImageUrl
-                              ? "Change Photo"
-                              : "Upload Dish Photo"}
-                          <input
-                            type="file"
-                            accept="image/jpeg,image/png,image/webp"
-                            disabled={uploadingImage}
-                            onChange={handleImageUpload}
-                            className="hidden"
-                          />
-                        </label>
-                        {dishImageUrl && (
-                          <button
-                            type="button"
-                            onClick={() => setDishImageUrl("")}
-                            className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
-                          >
-                            Remove Photo
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+          {/* STEP 1: DISH PHOTO */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center gap-4">
+              {dishImageUrl ? (
+                <img
+                  src={dishImageUrl}
+                  alt="Dish preview"
+                  className="h-20 w-20 rounded-xl border border-slate-200 object-cover"
+                />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                  <ImagePlus className="h-6 w-6" />
                 </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Category *
+              )}
+              <div className="flex-1 space-y-1.5">
+                <p className="text-sm font-bold text-slate-900">
+                  1. Dish Photo (Optional — add now or later)
+                </p>
+                <p className="text-xs text-slate-500">JPG, PNG, WebP up to 2 MB.</p>
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                    <ImagePlus className="h-4 w-4" />
+                    {uploadingImage
+                      ? "Uploading..."
+                      : dishImageUrl
+                        ? "Change Photo"
+                        : "Upload Photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingImage}
+                      onChange={handleImageUpload}
+                      className="hidden"
+                    />
                   </label>
-                  <select
-                    required
-                    value={dishCategoryId}
-                    onChange={(e) => setDishCategoryId(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm"
-                  >
-                    {categories.map((c) => (
-                      <option key={c.id} value={c.id}>
-                        {c.name_en}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Food Type *
-                  </label>
-                  <div className="mt-1 grid grid-cols-3 gap-2">
-                    {(
-                      [
-                        { v: "veg", label: "Veg", active: "border-emerald-600 bg-emerald-50 text-emerald-800" },
-                        { v: "non_veg", label: "Non-Veg", active: "border-red-600 bg-red-50 text-red-800" },
-                        { v: "egg", label: "Egg", active: "border-amber-600 bg-amber-50 text-amber-800" },
-                      ] as const
-                    ).map((opt) => (
-                      <button
-                        key={opt.v}
-                        type="button"
-                        onClick={() => setDishDietary(opt.v)}
-                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                          dishDietary === opt.v
-                            ? opt.active
-                            : "border-slate-200 bg-white text-slate-600"
-                        }`}
-                      >
-                        {opt.label}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Dish Name * (Type in English, Gujarati, or Hindi — auto-translates)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    value={dishName}
-                    onChange={(e) => setDishName(e.target.value)}
-                    placeholder="e.g., Paneer Tikka Masala"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-
-                <div className="sm:col-span-2">
-                  <label className="block text-sm font-medium text-slate-700">
-                    Short Description (Optional — auto-translates)
-                  </label>
-                  <input
-                    type="text"
-                    value={dishDesc}
-                    onChange={(e) => setDishDesc(e.target.value)}
-                    placeholder="e.g., Spicy grilled paneer cubes in rich tomato gravy"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-
-                {/* Quantity / Portion Pricing Mode */}
-                <div className="sm:col-span-2 rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">
-                    Quantity &amp; Pricing *
-                  </p>
-                  <div className="mt-2.5 grid grid-cols-3 gap-2">
-                    {[
-                      { key: "single" as const, label: "Single Price" },
-                      { key: "half_full" as const, label: "Half & Full" },
-                      { key: "custom" as const, label: "Custom Sizes" },
-                    ].map((mode) => (
-                      <button
-                        key={mode.key}
-                        type="button"
-                        onClick={() => {
-                          setPricingMode(mode.key);
-                          if (mode.key === "custom" && customVariants.length === 0) {
-                            addCustomSizeRow();
-                          }
-                        }}
-                        className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                          pricingMode === mode.key
-                            ? "border-orange-600 bg-orange-50 text-orange-800"
-                            : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                        }`}
-                      >
-                        {mode.label}
-                      </button>
-                    ))}
-                  </div>
-
-                  {pricingMode === "single" && (
-                    <div className="mt-4 max-w-xs">
-                      <label className="block text-xs font-semibold text-slate-700">
-                        Price ({currencySymbol}) *
-                      </label>
-                      <input
-                        type="number"
-                        step="0.5"
-                        min={0}
-                        required
-                        value={singlePrice}
-                        onChange={(e) => setSinglePrice(e.target.value)}
-                        placeholder="e.g., 180"
-                        className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                      />
-                    </div>
-                  )}
-
-                  {pricingMode === "half_full" && (
-                    <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700">
-                          Half Quantity Price ({currencySymbol}) *
-                        </label>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min={0}
-                          required
-                          value={halfPrice}
-                          onChange={(e) => setHalfPrice(e.target.value)}
-                          placeholder="e.g., 140"
-                          className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                        />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-slate-700">
-                          Full Quantity Price ({currencySymbol}) *
-                        </label>
-                        <input
-                          type="number"
-                          step="0.5"
-                          min={0}
-                          required
-                          value={fullPrice}
-                          onChange={(e) => setFullPrice(e.target.value)}
-                          placeholder="e.g., 240"
-                          className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {pricingMode === "custom" && (
-                    <div className="mt-4 space-y-2.5">
-                      {customVariants.map((v, idx) => (
-                        <div
-                          key={idx}
-                          className="grid grid-cols-12 items-center gap-2 rounded-xl bg-slate-50 p-2.5"
-                        >
-                          <input
-                            type="text"
-                            required
-                            value={v.name}
-                            onChange={(e) =>
-                              updateCustomVariant(idx, "name", e.target.value)
-                            }
-                            placeholder="Size (e.g., Small, 250g)"
-                            className="col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-                          />
-                          <input
-                            type="number"
-                            step="0.5"
-                            min={0}
-                            required
-                            value={v.price}
-                            onChange={(e) =>
-                              updateCustomVariant(idx, "price", e.target.value)
-                            }
-                            placeholder={`Price (${currencySymbol})`}
-                            className="col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-                          />
-                          <label className="col-span-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
-                            <input
-                              type="radio"
-                              name="defaultVariant"
-                              checked={v.isDefault}
-                              onChange={() =>
-                                updateCustomVariant(idx, "isDefault", true)
-                              }
-                            />
-                            Default
-                          </label>
-                          <button
-                            type="button"
-                            onClick={() => removeCustomVariant(idx)}
-                            className="col-span-1 flex justify-end text-red-600 hover:text-red-800"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </div>
-                      ))}
-                      <button
-                        type="button"
-                        onClick={addCustomSizeRow}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800 hover:bg-slate-50"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Add Another Size
-                      </button>
-                    </div>
-                  )}
-                </div>
-
-                {/* Add-ons Picker */}
-                <div className="sm:col-span-2 rounded-xl border border-slate-200 p-4">
-                  <p className="text-sm font-bold text-slate-900">
-                    Available Add-ons / Extras (Optional)
-                  </p>
-                  {addOns.length === 0 ? (
-                    <p className="mt-1 text-xs text-slate-500">
-                      No add-ons created yet. You can add extras like Extra Cheese in the Add-ons tab.
-                    </p>
-                  ) : (
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      {addOns.map((a) => {
-                        const checked = dishAddOnIds.includes(a.id);
-                        return (
-                          <button
-                            key={a.id}
-                            type="button"
-                            onClick={() => toggleDishAddOn(a.id)}
-                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
-                              checked
-                                ? "border-orange-600 bg-orange-50 text-orange-800"
-                                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                            }`}
-                          >
-                            {checked ? "✓ " : "+ "}
-                            {a.name_en} ({currencySymbol}
-                            {Number(a.price).toFixed(0)})
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Optional Translation Tweak on Edit */}
-                {editingDishId && (
-                  <div className="sm:col-span-2">
+                  {dishImageUrl && (
                     <button
                       type="button"
-                      onClick={() => setShowManualFix((v) => !v)}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"
+                      onClick={() => setDishImageUrl("")}
+                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
                     >
-                      <Languages className="h-4 w-4" />
-                      {showManualFix
-                        ? "Use Automatic Translation Instead"
-                        : "Fine-tune Auto-Translated Gujarati / Hindi Name (Optional)"}
+                      Remove
                     </button>
-                    {showManualFix && (
-                      <div className="mt-2.5 grid gap-3 rounded-xl bg-slate-50 p-3.5 sm:grid-cols-2">
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700">
-                            Gujarati Name
-                          </label>
-                          <input
-                            type="text"
-                            value={manualNameGu}
-                            onChange={(e) => setManualNameGu(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                          />
-                        </div>
-                        <div>
-                          <label className="block text-xs font-medium text-slate-700">
-                            Hindi Name
-                          </label>
-                          <input
-                            type="text"
-                            value={manualNameHi}
-                            onChange={(e) => setManualNameHi(e.target.value)}
-                            className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
-                          />
-                        </div>
-                      </div>
-                    )}
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* STEP 2 & 3: DISH NAME (WORLDWIDE AUTOCOMPLETE) + CATEGORY (WORLDWIDE) + FOOD TYPE */}
+          <div className="grid gap-4 sm:grid-cols-2">
+            {/* Smart Worldwide Dish Name */}
+            <div className="relative sm:col-span-2">
+              <label className="block text-sm font-bold text-slate-800">
+                2. Dish Name * (Search worldwide dishes or type your own)
+              </label>
+              <input
+                type="text"
+                required
+                value={dishName}
+                onFocus={() => setShowDishDropdown(true)}
+                onBlur={() => setTimeout(() => setShowDishDropdown(false), 180)}
+                onChange={(e) => {
+                  setDishName(e.target.value);
+                  setShowDishDropdown(true);
+                }}
+                placeholder="Type e.g. nudools, paneer tikka, pizza, cold coffee..."
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+              />
+
+              {showDishDropdown && dishSuggestions.length > 0 && (
+                <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                    Worldwide Dish Suggestions (Tap to auto-fill, or keep typing custom name)
                   </div>
-                )}
+                  {dishSuggestions.map((item) => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onMouseDown={() => {
+                        setDishName(item.name);
+                        setDishDietary(item.dietary);
+                        if (!categoryInput.trim() || !editingDishId) {
+                          setCategoryInput(item.category);
+                        }
+                        setShowDishDropdown(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm hover:bg-orange-50"
+                    >
+                      <span className="font-semibold text-slate-900">{item.name}</span>
+                      <span className="flex items-center gap-2 text-xs text-slate-500">
+                        <span>{item.category}</span>
+                        <DietaryBadge type={item.dietary} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
 
-                <label className="sm:col-span-2 flex items-center gap-2.5 text-sm font-semibold text-slate-800">
-                  <input
-                    type="checkbox"
-                    checked={dishAvailable}
-                    onChange={(e) => setDishAvailable(e.target.checked)}
-                    className="h-4 w-4 accent-orange-600"
-                  />
-                  Dish is currently In Stock (Available for customers)
-                </label>
-              </div>
+            {/* Smart Worldwide Category Picker */}
+            <div className="relative">
+              <label className="block text-sm font-bold text-slate-800">
+                3. Category * (Pick worldwide or type custom)
+              </label>
+              <input
+                type="text"
+                required
+                value={categoryInput}
+                onFocus={() => setShowCatDropdown(true)}
+                onBlur={() => setTimeout(() => setShowCatDropdown(false), 180)}
+                onChange={(e) => {
+                  setCategoryInput(e.target.value);
+                  setShowCatDropdown(true);
+                }}
+                placeholder="Select e.g. Starters, Pizza, Noodles, Coffee..."
+                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+              />
+              {showCatDropdown && categorySuggestions.length > 0 && (
+                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                  {categorySuggestions.map((catName) => {
+                    const isExisting = existingCatNames.some(
+                      (n) => n.toLowerCase() === catName.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={catName}
+                        type="button"
+                        onMouseDown={() => {
+                          setCategoryInput(catName);
+                          setShowCatDropdown(false);
+                        }}
+                        className="flex w-full items-center justify-between px-3.5 py-2 text-left text-sm hover:bg-orange-50"
+                      >
+                        <span className="font-medium text-slate-900">{catName}</span>
+                        {isExisting && (
+                          <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
+                            Your Cafe
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
 
-              <div className="mt-5 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
-                <button
-                  type="submit"
-                  disabled={savingDish || uploadingImage}
-                  className="rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
-                >
-                  {savingDish
-                    ? "Saving & Translating..."
-                    : editingDishId
-                      ? "Save Dish Changes"
-                      : "Save Dish to Menu"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowDishForm(false)}
-                  className="rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700"
-                >
-                  Cancel
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Filter Bar */}
-          {categories.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-              <div className="flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCategoryFilter("all")}
-                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    selectedCategoryFilter === "all"
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-700"
-                  }`}
-                >
-                  All ({dishes.length})
-                </button>
-                {categories.map((c) => (
+            {/* Food Type */}
+            <div>
+              <label className="block text-sm font-bold text-slate-800">
+                Food Type *
+              </label>
+              <div className="mt-1.5 grid grid-cols-3 gap-2">
+                {(
+                  [
+                    { v: "veg", label: "Veg", active: "border-emerald-600 bg-emerald-50 text-emerald-800" },
+                    { v: "non_veg", label: "Non-Veg", active: "border-red-600 bg-red-50 text-red-800" },
+                    { v: "egg", label: "Egg", active: "border-amber-600 bg-amber-50 text-amber-800" },
+                  ] as const
+                ).map((opt) => (
                   <button
-                    key={c.id}
+                    key={opt.v}
                     type="button"
-                    onClick={() => setSelectedCategoryFilter(c.id)}
-                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                      selectedCategoryFilter === c.id
-                        ? "bg-slate-900 text-white"
-                        : "bg-slate-100 text-slate-700"
+                    onClick={() => setDishDietary(opt.v)}
+                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                      dishDietary === opt.v
+                        ? opt.active
+                        : "border-slate-200 bg-white text-slate-600"
                     }`}
                   >
-                    {c.name_en} ({dishes.filter((d) => d.category_id === c.id).length})
+                    {opt.label}
                   </button>
                 ))}
               </div>
-
-              <div className="relative w-full sm:w-64">
-                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search dish..."
-                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs outline-none focus:border-orange-500"
-                />
-              </div>
             </div>
-          )}
 
-          {/* Dish Cards */}
-          {filteredDishes.length === 0 && categories.length > 0 ? (
-            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
-              No dishes added yet. Tap <strong>+ Add New Dish &amp; Photo</strong> above to add your first item!
+            {/* Optional Description & Weight/Portion */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Short Description (Optional)
+              </label>
+              <input
+                type="text"
+                value={dishDesc}
+                onChange={(e) => setDishDesc(e.target.value)}
+                placeholder="e.g., Tossed with fresh veggies & spicy sauces"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
             </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {filteredDishes.map((dish) => (
-                <div
-                  key={dish.id}
-                  className={`flex gap-3.5 rounded-2xl border bg-white p-4 transition ${
-                    dish.is_available
-                      ? "border-slate-200"
-                      : "border-red-200 bg-red-50/30 opacity-85"
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700">
+                Weight / Serving Size (Optional — e.g. 250g, 300ml, 6 pcs)
+              </label>
+              <input
+                type="text"
+                value={dishPortion}
+                onChange={(e) => setDishPortion(e.target.value)}
+                placeholder="e.g., 250g or 6 pcs"
+                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
+              />
+            </div>
+          </div>
+
+          {/* STEP 4: QUANTITY & PRICING (SINGLE / HALF & FULL / CUSTOM) */}
+          <div className="rounded-xl border border-slate-200 p-4">
+            <p className="text-sm font-bold text-slate-900">
+              4. Quantity &amp; Pricing *
+            </p>
+            <div className="mt-2.5 grid grid-cols-3 gap-2">
+              {[
+                { key: "single" as const, label: "Single Price" },
+                { key: "half_full" as const, label: "Half & Full" },
+                { key: "custom" as const, label: "Custom Sizes" },
+              ].map((mode) => (
+                <button
+                  key={mode.key}
+                  type="button"
+                  onClick={() => {
+                    setPricingMode(mode.key);
+                    if (mode.key === "custom" && customVariants.length === 0) {
+                      addCustomSizeRow();
+                    }
+                  }}
+                  className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                    pricingMode === mode.key
+                      ? "border-orange-600 bg-orange-50 text-orange-800"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  {dish.image_url ? (
-                    <img
-                      src={dish.image_url}
-                      alt={dish.name_en}
-                      className="h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover"
-                    />
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => openEditDishForm(dish)}
-                      title="Click to add photo"
-                      className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-500 hover:border-orange-400 hover:text-orange-600"
-                    >
-                      <ImagePlus className="h-5 w-5" />
-                      Add Photo
-                    </button>
-                  )}
-
-                  <div className="flex min-w-0 flex-1 flex-col justify-between">
-                    <div>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <DietaryBadge type={dish.dietary_type} />
-                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                          {categoryNameMap.get(dish.category_id) || "Menu"}
-                        </span>
-                      </div>
-                      <h3 className="mt-1 truncate text-base font-bold text-slate-900">
-                        {dish.name_en}
-                      </h3>
-                      {(dish.name_gu || dish.name_hi) && (
-                        <p className="truncate text-[11px] text-slate-500">
-                          Auto: {[dish.name_gu, dish.name_hi].filter(Boolean).join(" • ")}
-                        </p>
-                      )}
-                      {dish.variants.length > 0 ? (
-                        <div className="mt-1.5 flex flex-wrap gap-1.5">
-                          {dish.variants.map((v) => (
-                            <span
-                              key={v.id}
-                              className="rounded-lg bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-700"
-                            >
-                              {v.name_en}: {currencySymbol}
-                              {Number(v.price).toFixed(0)}
-                            </span>
-                          ))}
-                        </div>
-                      ) : (
-                        <p className="mt-1 text-sm font-bold text-orange-600">
-                          {currencySymbol}
-                          {Number(dish.base_price).toFixed(2)}
-                        </p>
-                      )}
-                    </div>
-
-                    <div className="mt-3 flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        disabled={togglingDishId === dish.id}
-                        onClick={() => handleQuickStockToggle(dish)}
-                        className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                          dish.is_available
-                            ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                            : "bg-red-100 text-red-700 hover:bg-red-200"
-                        }`}
-                      >
-                        {dish.is_available ? "● In Stock" : "○ Out of Stock"}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => openEditDishForm(dish)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                        Edit / Photo
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteDish(dish)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </div>
-                </div>
+                  {mode.label}
+                </button>
               ))}
             </div>
-          )}
-        </div>
-      )}
 
-      {/* ==================================================================== */}
-      {/* TAB 2: CATEGORIES (Single Box + Auto-Translate)                      */}
-      {/* ==================================================================== */}
-      {activeTab === "categories" && (
-        <div className="space-y-6">
-          <form
-            onSubmit={handleCreateCategory}
-            className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
-          >
-            <h2 className="text-base font-bold text-slate-900">
-              Add New Menu Category
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Type in English, Gujarati, or Hindi — it will automatically
-              translate for all customers when they scan the QR.
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Category Name *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={catName}
-                  onChange={(e) => setCatName(e.target.value)}
-                  placeholder="e.g., Starters, Punjabi, Cold Coffee"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">
-                  Display Order
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={catSortOrder}
-                  onChange={(e) => setCatSortOrder(e.target.value)}
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
-              </div>
-            </div>
-            <button
-              type="submit"
-              disabled={savingCat}
-              className="mt-4 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
-            >
-              {savingCat ? "Adding & Translating..." : "Add Category"}
-            </button>
-          </form>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <h3 className="text-base font-bold text-slate-900">
-              Your Categories ({categories.length})
-            </h3>
-            {categories.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No categories yet.</p>
-            ) : (
-              <div className="mt-3 divide-y divide-slate-100">
-                {categories.map((cat) => (
-                  <div key={cat.id} className="py-3">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <span className="rounded bg-slate-100 px-2 py-0.5 font-mono text-xs text-slate-600">
-                            #{cat.sort_order}
-                          </span>
-                          <p className="font-semibold text-slate-900">{cat.name_en}</p>
-                          <span className="text-xs text-slate-500">
-                            ({dishes.filter((d) => d.category_id === cat.id).length} dishes)
-                          </span>
-                        </div>
-                        {(cat.name_gu || cat.name_hi) && (
-                          <p className="mt-0.5 text-[11px] text-slate-500">
-                            Auto: {[cat.name_gu, cat.name_hi].filter(Boolean).join(" • ")}
-                          </p>
-                        )}
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        <button
-                          type="button"
-                          onClick={() => toggleCategoryActive(cat)}
-                          className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                            cat.is_active
-                              ? "bg-emerald-100 text-emerald-800"
-                              : "bg-slate-200 text-slate-700"
-                          }`}
-                        >
-                          {cat.is_active ? "Visible" : "Hidden"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingCatId(cat.id);
-                            setEditCatName(cat.name_en);
-                            setEditCatSort(String(cat.sort_order));
-                          }}
-                          className="rounded-xl border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteCategory(cat)}
-                          className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
-                        >
-                          Delete
-                        </button>
-                      </div>
-                    </div>
-
-                    {editingCatId === cat.id && (
-                      <form
-                        onSubmit={(e) => handleSaveCategoryEdit(e, cat.id)}
-                        className="mt-3 grid gap-2.5 rounded-xl bg-slate-50 p-3 sm:grid-cols-3"
-                      >
-                        <input
-                          type="text"
-                          required
-                          value={editCatName}
-                          onChange={(e) => setEditCatName(e.target.value)}
-                          placeholder="Category Name"
-                          className="sm:col-span-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                        />
-                        <input
-                          type="number"
-                          value={editCatSort}
-                          onChange={(e) => setEditCatSort(e.target.value)}
-                          className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
-                        />
-                        <div className="sm:col-span-3 flex gap-2">
-                          <button
-                            type="submit"
-                            className="rounded-lg bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white"
-                          >
-                            Save
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setEditingCatId(null)}
-                            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      </form>
-                    )}
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* ==================================================================== */}
-      {/* TAB 3: ADD-ONS (Single Box + Auto-Translate)                         */}
-      {/* ==================================================================== */}
-      {activeTab === "addons" && (
-        <div className="space-y-6">
-          <form
-            onSubmit={handleCreateAddon}
-            className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6"
-          >
-            <h2 className="text-base font-bold text-slate-900">
-              Add Reusable Extra / Add-on
-            </h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Create once (e.g., Extra Cheese +₹40, Butter +₹20) and attach to any dish.
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-3">
-              <div className="sm:col-span-2">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Add-on Name * (Any language — auto-translates)
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={addonName}
-                  onChange={(e) => setAddonName(e.target.value)}
-                  placeholder="e.g., Extra Cheese"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
-              </div>
-              <div>
+            {pricingMode === "single" && (
+              <div className="mt-4 max-w-xs">
                 <label className="block text-xs font-semibold text-slate-700">
                   Price ({currencySymbol}) *
                 </label>
@@ -1432,75 +887,595 @@ export function MenuManagerWorkspace({
                   step="0.5"
                   min={0}
                   required
-                  value={addonPrice}
-                  onChange={(e) => setAddonPrice(e.target.value)}
-                  placeholder="40"
+                  value={singlePrice}
+                  onChange={(e) => setSinglePrice(e.target.value)}
+                  placeholder="e.g., 180"
                   className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                 />
               </div>
-            </div>
-            <button
-              type="submit"
-              disabled={savingAddon}
-              className="mt-4 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
-            >
-              {savingAddon ? "Saving & Translating..." : "Add Extra"}
-            </button>
-          </form>
+            )}
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-5">
-            <h3 className="text-base font-bold text-slate-900">
-              All Add-ons ({addOns.length})
-            </h3>
-            {addOns.length === 0 ? (
-              <p className="mt-3 text-sm text-slate-500">No add-ons added yet.</p>
-            ) : (
-              <div className="mt-3 divide-y divide-slate-100">
-                {addOns.map((a) => (
+            {pricingMode === "half_full" && (
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Half Quantity Price ({currencySymbol}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    required
+                    value={halfPrice}
+                    onChange={(e) => setHalfPrice(e.target.value)}
+                    placeholder="e.g., 140"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700">
+                    Full Quantity Price ({currencySymbol}) *
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min={0}
+                    required
+                    value={fullPrice}
+                    onChange={(e) => setFullPrice(e.target.value)}
+                    placeholder="e.g., 240"
+                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+            )}
+
+            {pricingMode === "custom" && (
+              <div className="mt-4 space-y-2.5">
+                {customVariants.map((v, idx) => (
                   <div
-                    key={a.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-3"
+                    key={idx}
+                    className="grid grid-cols-12 items-center gap-2 rounded-xl bg-slate-50 p-2.5"
                   >
-                    <div>
-                      <p className="font-semibold text-slate-900">
-                        {a.name_en} &bull;{" "}
-                        <span className="text-orange-600">
-                          +{currencySymbol}
-                          {Number(a.price).toFixed(2)}
-                        </span>
-                      </p>
-                      {(a.name_gu || a.name_hi) && (
-                        <p className="text-[11px] text-slate-500">
-                          Auto: {[a.name_gu, a.name_hi].filter(Boolean).join(" • ")}
-                        </p>
-                      )}
-                    </div>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleAddonAvailable(a)}
-                        className={`rounded-xl px-3 py-1.5 text-xs font-semibold ${
-                          a.is_available
-                            ? "bg-emerald-100 text-emerald-800"
-                            : "bg-red-100 text-red-700"
-                        }`}
-                      >
-                        {a.is_available ? "Available" : "Out of Stock"}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteAddon(a)}
-                        className="rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700"
-                      >
-                        Delete
-                      </button>
-                    </div>
+                    <input
+                      type="text"
+                      required
+                      value={v.name}
+                      onChange={(e) =>
+                        updateCustomVariant(idx, "name", e.target.value)
+                      }
+                      placeholder="Size (e.g., Small, 250g)"
+                      className="col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    />
+                    <input
+                      type="number"
+                      step="0.5"
+                      min={0}
+                      required
+                      value={v.price}
+                      onChange={(e) =>
+                        updateCustomVariant(idx, "price", e.target.value)
+                      }
+                      placeholder={`Price (${currencySymbol})`}
+                      className="col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
+                    />
+                    <label className="col-span-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
+                      <input
+                        type="radio"
+                        name="defaultVariant"
+                        checked={v.isDefault}
+                        onChange={() =>
+                          updateCustomVariant(idx, "isDefault", true)
+                        }
+                      />
+                      Default
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => removeCustomVariant(idx)}
+                      className="col-span-1 flex justify-end text-red-600"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
                   </div>
                 ))}
+                <button
+                  type="button"
+                  onClick={addCustomSizeRow}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add Another Size
+                </button>
               </div>
             )}
           </div>
-        </div>
+
+          {/* STEP 5: ZOMATO-STYLE EXTRAS / ADD-ONS WITH MASTER CHECKBOX + INLINE ADD */}
+          <div className="rounded-xl border border-slate-200 p-4">
+            <label className="flex cursor-pointer items-start gap-3">
+              <input
+                type="checkbox"
+                checked={allowAddons}
+                onChange={(e) => {
+                  const next = e.target.checked;
+                  setAllowAddons(next);
+                  if (next && selectedAddOnIds.length === 0) {
+                    setSelectedAddOnIds(
+                      activeAddOns.filter((a) => a.auto_attach).map((a) => a.id)
+                    );
+                  }
+                }}
+                className="mt-1 h-4 w-4 accent-orange-600"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  5. Allow Extra Items / Add-ons on this dish (Optional)
+                </p>
+                <p className="text-xs text-slate-500">
+                  Keep checked to show extras (like Extra Onion 50g — ₹40, Extra
+                  Cheese). Uncheck if this dish should have NO extras. Any extra
+                  you create once automatically appears on all future dishes!
+                </p>
+              </div>
+            </label>
+
+            {allowAddons && (
+              <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
+                {/* Saved Extras Pills */}
+                {activeAddOns.length > 0 && (
+                  <div>
+                    <p className="text-xs font-semibold text-slate-600">
+                      Tap to include / exclude extras for this dish:
+                    </p>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {activeAddOns.map((a) => {
+                        const checked = selectedAddOnIds.includes(a.id);
+                        return (
+                          <button
+                            key={a.id}
+                            type="button"
+                            onClick={() => toggleDishAddOn(a.id)}
+                            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                              checked
+                                ? "border-orange-600 bg-orange-50 text-orange-800"
+                                : "border-slate-200 bg-white text-slate-500 hover:bg-slate-50"
+                            }`}
+                          >
+                            {checked ? "✓ " : "+ "}
+                            {a.name_en}
+                            {a.portion_label ? ` (${a.portion_label})` : ""} —{" "}
+                            {currencySymbol}
+                            {Number(a.price).toFixed(0)}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Inline Quick Add New Extra (with Worldwide Suggestions + Grams + Price) */}
+                <div className="rounded-xl bg-slate-50 p-3.5">
+                  <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
+                    <Sparkles className="h-3.5 w-3.5 text-orange-600" />
+                    Quick Add New Extra (Auto-saves for all future dishes too!)
+                  </div>
+                  <div className="mt-2.5 grid gap-2.5 sm:grid-cols-12">
+                    <div className="relative sm:col-span-5">
+                      <input
+                        type="text"
+                        value={extraNameInput}
+                        onFocus={() => setShowExtraDropdown(true)}
+                        onBlur={() =>
+                          setTimeout(() => setShowExtraDropdown(false), 180)
+                        }
+                        onChange={(e) => {
+                          setExtraNameInput(e.target.value);
+                          setShowExtraDropdown(true);
+                        }}
+                        placeholder="Extra name (e.g., Extra Onion, Extra Cheese)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                      {showExtraDropdown && extraSuggestions.length > 0 && (
+                        <div className="absolute z-20 mt-1 max-h-48 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                          {extraSuggestions.map((ex) => (
+                            <button
+                              key={ex.name}
+                              type="button"
+                              onMouseDown={() => {
+                                setExtraNameInput(ex.name);
+                                setExtraPortionInput(ex.defaultPortion);
+                                setShowExtraDropdown(false);
+                              }}
+                              className="flex w-full items-center justify-between px-3 py-2 text-left text-xs hover:bg-orange-50"
+                            >
+                              <span className="font-semibold text-slate-800">
+                                {ex.name}
+                              </span>
+                              <span className="text-[11px] text-slate-500">
+                                {ex.defaultPortion}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <input
+                        type="text"
+                        value={extraPortionInput}
+                        onChange={(e) => setExtraPortionInput(e.target.value)}
+                        placeholder="Qty/Grams (opt, e.g. 50g)"
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        value={extraPriceInput}
+                        onChange={(e) => setExtraPriceInput(e.target.value)}
+                        placeholder={`Price (${currencySymbol})`}
+                        className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                      />
+                    </div>
+
+                    <div className="sm:col-span-2">
+                      <button
+                        type="button"
+                        disabled={addingExtra}
+                        onClick={handleQuickAddExtra}
+                        className="w-full rounded-lg bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                      >
+                        {addingExtra ? "Adding..." : "+ Save Extra"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* STEP 6: CUSTOMER INSTRUCTIONS + STOCK STATUS */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
+              <input
+                type="checkbox"
+                checked={allowInstructions}
+                onChange={(e) => setAllowInstructions(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-orange-600"
+              />
+              <div>
+                <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
+                  <MessageSquareText className="h-4 w-4 text-orange-600" />
+                  6. Customer Cooking Note on QR Menu
+                </p>
+                <p className="text-xs text-slate-500">
+                  Lets customer type instructions under this dish (e.g., &ldquo;Less
+                  spicy, no onion, extra crispy&rdquo;).
+                </p>
+              </div>
+            </label>
+
+            <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
+              <input
+                type="checkbox"
+                checked={dishAvailable}
+                onChange={(e) => setDishAvailable(e.target.checked)}
+                className="mt-1 h-4 w-4 accent-orange-600"
+              />
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  Dish is In Stock Right Now
+                </p>
+                <p className="text-xs text-slate-500">
+                  You can toggle In Stock / Out of Stock anytime in 1 tap.
+                </p>
+              </div>
+            </label>
+          </div>
+
+          <div className="flex flex-wrap gap-2 border-t border-slate-100 pt-4">
+            <button
+              type="submit"
+              disabled={savingDish || uploadingImage}
+              className="rounded-xl bg-orange-600 px-6 py-3 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
+            >
+              {savingDish
+                ? "Saving & Translating..."
+                : editingDishId
+                  ? "Save Dish Changes"
+                  : "Save Dish to Menu"}
+            </button>
+            {dishes.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setShowDishForm(false)}
+                className="rounded-xl border border-slate-300 bg-white px-4 py-3 text-sm font-semibold text-slate-700"
+              >
+                Cancel
+              </button>
+            )}
+          </div>
+        </form>
+      )}
+
+      {/* ==================================================================== */}
+      {/* YOUR LIVE MENU (FILTER + SEARCH + CARDS)                             */}
+      {/* ==================================================================== */}
+      {dishes.length > 0 && (
+        <section className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                onClick={() => setSelectedCategoryFilter("all")}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                  selectedCategoryFilter === "all"
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-700"
+                }`}
+              >
+                All ({dishes.length})
+              </button>
+              {categories.map((c) => (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelectedCategoryFilter(c.id)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                    selectedCategoryFilter === c.id
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  {c.name_en} ({dishes.filter((d) => d.category_id === c.id).length})
+                </button>
+              ))}
+            </div>
+
+            <div className="relative w-full sm:w-64">
+              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search dish..."
+                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs outline-none focus:border-orange-500"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            {filteredDishes.map((dish) => (
+              <div
+                key={dish.id}
+                className={`flex gap-3.5 rounded-2xl border bg-white p-4 transition ${
+                  dish.is_available
+                    ? "border-slate-200"
+                    : "border-red-200 bg-red-50/30 opacity-85"
+                }`}
+              >
+                {dish.image_url ? (
+                  <img
+                    src={dish.image_url}
+                    alt={dish.name_en}
+                    className="h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover"
+                  />
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => openEditDishForm(dish)}
+                    className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-500 hover:border-orange-400 hover:text-orange-600"
+                  >
+                    <ImagePlus className="h-5 w-5" />
+                    Add Photo
+                  </button>
+                )}
+
+                <div className="flex min-w-0 flex-1 flex-col justify-between">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <DietaryBadge type={dish.dietary_type} />
+                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                        {categoryNameMap.get(dish.category_id) || "Menu"}
+                      </span>
+                      {dish.portion_label && (
+                        <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                          {dish.portion_label}
+                        </span>
+                      )}
+                    </div>
+                    <h3 className="mt-1 truncate text-base font-bold text-slate-900">
+                      {dish.name_en}
+                    </h3>
+                    {(dish.name_gu || dish.name_hi) && (
+                      <p className="truncate text-[11px] text-slate-500">
+                        Auto: {[dish.name_gu, dish.name_hi].filter(Boolean).join(" • ")}
+                      </p>
+                    )}
+
+                    {dish.variants.length > 0 ? (
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {dish.variants.map((v) => (
+                          <span
+                            key={v.id}
+                            className="rounded-lg bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-700"
+                          >
+                            {v.name_en}: {currencySymbol}
+                            {Number(v.price).toFixed(0)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-1 text-sm font-bold text-orange-600">
+                        {currencySymbol}
+                        {Number(dish.base_price).toFixed(2)}
+                      </p>
+                    )}
+
+                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-slate-500">
+                      <span>
+                        {dish.allow_addons
+                          ? `Extras ON (${dish.addOnIds.filter((id) => addOnMap.has(id)).length})`
+                          : "No Extras"}
+                      </span>
+                      <span>&bull;</span>
+                      <span>
+                        {dish.allow_instructions ? "Customer Note ON" : "Note OFF"}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={togglingDishId === dish.id}
+                      onClick={() => handleQuickStockToggle(dish)}
+                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                        dish.is_available
+                          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
+                          : "bg-red-100 text-red-700 hover:bg-red-200"
+                      }`}
+                    >
+                      {dish.is_available ? "● In Stock" : "○ Out of Stock"}
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditDishForm(dish)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit / Photo
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDeleteDish(dish)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ==================================================================== */}
+      {/* COMPACT MANAGE CATEGORIES & SAVED EXTRAS DRAWER (OPTIONAL)           */}
+      {/* ==================================================================== */}
+      {(categories.length > 0 || activeAddOns.length > 0) && (
+        <section className="rounded-2xl border border-slate-200 bg-white p-4">
+          <button
+            type="button"
+            onClick={() => setShowManageDrawer((v) => !v)}
+            className="flex w-full items-center justify-between text-left"
+          >
+            <span className="inline-flex items-center gap-2 text-sm font-bold text-slate-800">
+              <Settings2 className="h-4 w-4 text-slate-600" />
+              Manage Saved Categories ({categories.length}) &amp; Saved Extras (
+              {activeAddOns.length})
+            </span>
+            {showManageDrawer ? (
+              <ChevronUp className="h-4 w-4 text-slate-500" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-slate-500" />
+            )}
+          </button>
+
+          {showManageDrawer && (
+            <div className="mt-4 grid gap-6 border-t border-slate-100 pt-4 sm:grid-cols-2">
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Saved Categories
+                </h4>
+                <div className="mt-2 divide-y divide-slate-100">
+                  {categories.map((cat) => (
+                    <div
+                      key={cat.id}
+                      className="flex items-center justify-between gap-2 py-2 text-xs"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">{cat.name_en}</p>
+                        <p className="text-[11px] text-slate-500">
+                          {[cat.name_gu, cat.name_hi].filter(Boolean).join(" • ")}
+                        </p>
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => handleToggleCategoryVisible(cat)}
+                          className={`rounded-lg px-2 py-1 text-[11px] font-semibold ${
+                            cat.is_active
+                              ? "bg-emerald-100 text-emerald-800"
+                              : "bg-slate-200 text-slate-600"
+                          }`}
+                        >
+                          {cat.is_active ? "Visible" : "Hidden"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteCategory(cat)}
+                          className="rounded-lg bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Saved Extras / Add-ons
+                </h4>
+                {activeAddOns.length === 0 ? (
+                  <p className="mt-2 text-xs text-slate-500">
+                    No extras saved yet. Add one inside Step 5 of the dish form.
+                  </p>
+                ) : (
+                  <div className="mt-2 divide-y divide-slate-100">
+                    {activeAddOns.map((a) => (
+                      <div
+                        key={a.id}
+                        className="flex items-center justify-between gap-2 py-2 text-xs"
+                      >
+                        <div>
+                          <p className="font-semibold text-slate-900">
+                            {a.name_en}
+                            {a.portion_label ? ` (${a.portion_label})` : ""} —{" "}
+                            <span className="text-orange-600">
+                              +{currencySymbol}
+                              {Number(a.price).toFixed(0)}
+                            </span>
+                          </p>
+                          <p className="text-[11px] text-slate-500">
+                            {[a.name_gu, a.name_hi].filter(Boolean).join(" • ")}
+                          </p>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteAddon(a)}
+                          className="rounded-lg bg-red-50 px-2 py-1 text-[11px] font-semibold text-red-700"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
       )}
     </div>
   );

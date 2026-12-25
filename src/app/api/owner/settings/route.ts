@@ -1,11 +1,10 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
 
 const settingsSchema = z.object({
-  // Restaurant profile & branding
   name: z.string().trim().min(2, "Restaurant name must be at least 2 characters."),
   phone: z.string().trim().max(30).optional().nullable(),
   address: z.string().trim().max(300).optional().nullable(),
@@ -17,14 +16,12 @@ const settingsSchema = z.object({
   latitude: z.number().min(-90).max(90).nullable().optional(),
   longitude: z.number().min(-180).max(180).nullable().optional(),
 
-  // Security & sessions
   securityMode: z.enum(["strict_otp", "smart_risk", "simple_manual"]),
   autoApproveAfterVerified: z.boolean(),
   gpsRadiusMeters: z.number().int().min(20).max(5000),
   allowedWifiIps: z.array(z.string().trim().min(3).max(64)).max(20),
   sessionExpiryHours: z.number().int().min(1).max(24),
 
-  // Billing, Tax & Languages
   gstEnabled: z.boolean(),
   gstin: z.string().trim().max(25).optional().nullable(),
   taxPercent: z.number().min(0).max(100),
@@ -57,9 +54,9 @@ export async function PATCH(request: Request) {
 
     const d = parsed.data;
     const restaurantId = guard.auth.membership.restaurantId;
-    const supabase = await createServerSupabaseClient();
+    const admin = createAdminSupabaseClient();
 
-    const { error: restErr } = await supabase
+    const { error: restErr } = await admin
       .from("restaurants")
       .update({
         name: d.name,
@@ -79,7 +76,7 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: restErr.message }, { status: 500 });
     }
 
-    const { error: setErr } = await supabase
+    const { error: setErr } = await admin
       .from("restaurant_settings")
       .update({
         security_mode: d.securityMode,
