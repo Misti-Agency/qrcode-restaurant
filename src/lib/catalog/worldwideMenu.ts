@@ -48,11 +48,10 @@ export interface WorldwideDishSuggestion {
   name: string;
   category: string;
   dietary: DietaryType;
-  defaultPortion?: string;
 }
 
 export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
-  // Noodles & Chinese / Asian
+  // Noodles & Fried Rice
   { name: "Veg Hakka Noodles", category: "Noodles & Fried Rice", dietary: "veg" },
   { name: "Veg Schezwan Noodles", category: "Noodles & Fried Rice", dietary: "veg" },
   { name: "Chilli Garlic Noodles", category: "Noodles & Fried Rice", dietary: "veg" },
@@ -63,6 +62,8 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Schezwan Fried Rice", category: "Noodles & Fried Rice", dietary: "veg" },
   { name: "Manchurian Fried Rice", category: "Noodles & Fried Rice", dietary: "veg" },
   { name: "Chicken Fried Rice", category: "Noodles & Fried Rice", dietary: "non_veg" },
+
+  // Chinese & Asian
   { name: "Veg Manchurian Dry", category: "Chinese & Asian", dietary: "veg" },
   { name: "Veg Manchurian Gravy", category: "Chinese & Asian", dietary: "veg" },
   { name: "Paneer Chilli Dry", category: "Chinese & Asian", dietary: "veg" },
@@ -72,6 +73,8 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Spring Rolls", category: "Chinese & Asian", dietary: "veg" },
   { name: "Chicken Chilli", category: "Chinese & Asian", dietary: "non_veg" },
   { name: "Chicken Lollipop", category: "Chinese & Asian", dietary: "non_veg" },
+
+  // Dim Sum & Momos
   { name: "Veg Steamed Momos", category: "Dim Sum & Momos", dietary: "veg" },
   { name: "Paneer Tandoori Momos", category: "Dim Sum & Momos", dietary: "veg" },
   { name: "Fried Veg Momos", category: "Dim Sum & Momos", dietary: "veg" },
@@ -88,17 +91,17 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Green Garden Salad", category: "Salads", dietary: "veg" },
 
   // Starters & Tandoor
-  { name: "Paneer Tikka", category: "Tandoor & Kebabs", dietary: "veg" },
-  { name: "Malai Paneer Tikka", category: "Tandoor & Kebabs", dietary: "veg" },
   { name: "Hara Bhara Kabab", category: "Starters & Appetizers", dietary: "veg" },
   { name: "Cheese Corn Balls", category: "Starters & Appetizers", dietary: "veg" },
   { name: "Crispy Corn", category: "Starters & Appetizers", dietary: "veg" },
   { name: "Dahi Ke Sholey", category: "Starters & Appetizers", dietary: "veg" },
+  { name: "Paneer Pakoda", category: "Starters & Appetizers", dietary: "veg" },
+  { name: "Paneer Tikka", category: "Tandoor & Kebabs", dietary: "veg" },
+  { name: "Malai Paneer Tikka", category: "Tandoor & Kebabs", dietary: "veg" },
   { name: "Tandoori Chicken", category: "Tandoor & Kebabs", dietary: "non_veg" },
   { name: "Chicken Tikka", category: "Tandoor & Kebabs", dietary: "non_veg" },
   { name: "Chicken Seekh Kebab", category: "Tandoor & Kebabs", dietary: "non_veg" },
   { name: "Mutton Seekh Kebab", category: "Tandoor & Kebabs", dietary: "non_veg" },
-  { name: "Fish Tikka", category: "Seafood", dietary: "non_veg" },
 
   // Punjabi & Indian Main Course
   { name: "Paneer Tikka Masala", category: "Punjabi", dietary: "veg" },
@@ -126,17 +129,18 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
 
   // Gujarati & Kathiyawadi
   { name: "Gujarati Thali", category: "Thali & Combos", dietary: "veg" },
+  { name: "Punjabi Thali", category: "Thali & Combos", dietary: "veg" },
   { name: "Undhiyu", category: "Gujarati Special", dietary: "veg" },
-  { name: "Sev Tameta Nu Shaak", category: "Kathiyawadi", dietary: "veg" },
-  { name: "Lasaniya Batata", category: "Kathiyawadi", dietary: "veg" },
-  { name: "Ringan No Olo", category: "Kathiyawadi", dietary: "veg" },
-  { name: "Vagharelo Rotlo", category: "Kathiyawadi", dietary: "veg" },
-  { name: "Dahi Tikhari", category: "Kathiyawadi", dietary: "veg" },
   { name: "Khichdi Kadhi", category: "Gujarati Special", dietary: "veg" },
   { name: "Khaman Dhokla", category: "Gujarati Special", dietary: "veg" },
   { name: "Surti Locho", category: "Gujarati Special", dietary: "veg" },
   { name: "Fafda Jalebi", category: "Gujarati Special", dietary: "veg" },
   { name: "Thepla", category: "Gujarati Special", dietary: "veg" },
+  { name: "Sev Tameta Nu Shaak", category: "Kathiyawadi", dietary: "veg" },
+  { name: "Lasaniya Batata", category: "Kathiyawadi", dietary: "veg" },
+  { name: "Ringan No Olo", category: "Kathiyawadi", dietary: "veg" },
+  { name: "Vagharelo Rotlo", category: "Kathiyawadi", dietary: "veg" },
+  { name: "Dahi Tikhari", category: "Kathiyawadi", dietary: "veg" },
 
   // Breads & Roti / Rice & Biryani
   { name: "Butter Naan", category: "Breads & Roti", dietary: "veg" },
@@ -174,7 +178,7 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Samosa Chaat", category: "Street Food & Chaat", dietary: "veg" },
   { name: "Chole Bhature", category: "Street Food & Chaat", dietary: "veg" },
 
-  // Pizza & Pasta (Italian)
+  // Pizza & Pasta
   { name: "Margherita Pizza", category: "Pizza", dietary: "veg" },
   { name: "Farmhouse Veg Pizza", category: "Pizza", dietary: "veg" },
   { name: "Paneer Tandoori Pizza", category: "Pizza", dietary: "veg" },
@@ -188,9 +192,8 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Pesto Pasta", category: "Pasta & Italian", dietary: "veg" },
   { name: "Mac & Cheese", category: "Pasta & Italian", dietary: "veg" },
   { name: "Veg Lasagna", category: "Pasta & Italian", dietary: "veg" },
-  { name: "Garlic Bread with Cheese", category: "Sides, Fries & Dips", dietary: "veg" },
 
-  // Burgers, Sandwiches, Wraps, Fries
+  // Burgers, Sandwiches, Wraps, Sides
   { name: "Classic Veg Burger", category: "Burgers", dietary: "veg" },
   { name: "Crispy Aloo Tikki Burger", category: "Burgers", dietary: "veg" },
   { name: "Paneer Makhani Burger", category: "Burgers", dietary: "veg" },
@@ -202,18 +205,20 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Paneer Tikka Sandwich", category: "Sandwiches & Toasts", dietary: "veg" },
   { name: "Paneer Kathi Roll", category: "Wraps & Rolls", dietary: "veg" },
   { name: "Veg Frankie", category: "Wraps & Rolls", dietary: "veg" },
-  { name: "Chicken Shawarma Roll", category: "Middle Eastern & Shawarma", dietary: "non_veg" },
-  { name: "Falafel Wrap", category: "Middle Eastern & Shawarma", dietary: "veg" },
   { name: "Classic Salted French Fries", category: "Sides, Fries & Dips", dietary: "veg" },
   { name: "Peri Peri French Fries", category: "Sides, Fries & Dips", dietary: "veg" },
   { name: "Cheesy Loaded Fries", category: "Sides, Fries & Dips", dietary: "veg" },
+  { name: "Garlic Bread with Cheese", category: "Sides, Fries & Dips", dietary: "veg" },
   { name: "Onion Rings", category: "Sides, Fries & Dips", dietary: "veg" },
 
-  // Global: Mexican, Thai, Japanese, Korean, Middle Eastern, Continental
+  // Global: Mexican, Middle Eastern, Thai, Japanese, Korean, Continental, Seafood
   { name: "Loaded Nachos with Salsa", category: "Mexican (Tacos & Nachos)", dietary: "veg" },
   { name: "Veg Tacos", category: "Mexican (Tacos & Nachos)", dietary: "veg" },
   { name: "Veg Burrito Bowl", category: "Mexican (Tacos & Nachos)", dietary: "veg" },
   { name: "Cheese Quesadilla", category: "Mexican (Tacos & Nachos)", dietary: "veg" },
+  { name: "Chicken Shawarma Roll", category: "Middle Eastern & Shawarma", dietary: "non_veg" },
+  { name: "Falafel Wrap", category: "Middle Eastern & Shawarma", dietary: "veg" },
+  { name: "Hummus with Pita Bread", category: "Middle Eastern & Shawarma", dietary: "veg" },
   { name: "Pad Thai Noodles", category: "Thai", dietary: "veg" },
   { name: "Thai Green Curry with Rice", category: "Thai", dietary: "veg" },
   { name: "Thai Red Curry with Rice", category: "Thai", dietary: "veg" },
@@ -222,22 +227,17 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Veg Ramen Bowl", category: "Japanese & Sushi", dietary: "veg" },
   { name: "Korean Bibimbap", category: "Korean", dietary: "veg" },
   { name: "Korean Ramen Noodles", category: "Korean", dietary: "veg" },
-  { name: "Hummus with Pita Bread", category: "Middle Eastern & Shawarma", dietary: "veg" },
   { name: "Veg Sizzler", category: "Continental & Steaks", dietary: "veg" },
   { name: "Grilled Chicken Steak", category: "Continental & Steaks", dietary: "non_veg" },
+  { name: "Fish Tikka", category: "Seafood", dietary: "non_veg" },
   { name: "Fish & Chips", category: "Seafood", dietary: "non_veg" },
   { name: "Butter Garlic Prawns", category: "Seafood", dietary: "non_veg" },
 
-  // Breakfast, Coffee, Tea, Shakes, Mocktails, Desserts
-  { name: "Butter Croissant", category: "Bakery & Pastries", dietary: "veg" },
+  // Breakfast, Bakery, Drinks & Desserts
   { name: "Avocado Toast", category: "Breakfast & Brunch", dietary: "veg" },
   { name: "Pancakes with Maple Syrup", category: "Breakfast & Brunch", dietary: "veg" },
-  { name: "Belgian Chocolate Waffle", category: "Desserts & Cakes", dietary: "veg" },
   { name: "Cheese Omelette", category: "Breakfast & Brunch", dietary: "egg" },
-  { name: "Masala Chai", category: "Tea & Chai", dietary: "veg" },
-  { name: "Green Tea", category: "Tea & Chai", dietary: "veg" },
-  { name: "Lemon Iced Tea", category: "Tea & Chai", dietary: "veg" },
-  { name: "Peach Iced Tea", category: "Tea & Chai", dietary: "veg" },
+  { name: "Butter Croissant", category: "Bakery & Pastries", dietary: "veg" },
   { name: "Espresso", category: "Coffee & Espresso", dietary: "veg" },
   { name: "Cappuccino", category: "Coffee & Espresso", dietary: "veg" },
   { name: "Cafe Latte", category: "Coffee & Espresso", dietary: "veg" },
@@ -245,6 +245,10 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Classic Cold Coffee", category: "Coffee & Espresso", dietary: "veg" },
   { name: "Hazelnut Cold Coffee", category: "Coffee & Espresso", dietary: "veg" },
   { name: "Mocha Frappe", category: "Coffee & Espresso", dietary: "veg" },
+  { name: "Masala Chai", category: "Tea & Chai", dietary: "veg" },
+  { name: "Green Tea", category: "Tea & Chai", dietary: "veg" },
+  { name: "Lemon Iced Tea", category: "Tea & Chai", dietary: "veg" },
+  { name: "Peach Iced Tea", category: "Tea & Chai", dietary: "veg" },
   { name: "Oreo Thick Shake", category: "Shakes & Smoothies", dietary: "veg" },
   { name: "KitKat Shake", category: "Shakes & Smoothies", dietary: "veg" },
   { name: "Belgian Chocolate Shake", category: "Shakes & Smoothies", dietary: "veg" },
@@ -252,10 +256,11 @@ export const WORLDWIDE_DISHES: WorldwideDishSuggestion[] = [
   { name: "Virgin Mojito", category: "Cold Drinks & Mocktails", dietary: "veg" },
   { name: "Blue Lagoon Mocktail", category: "Cold Drinks & Mocktails", dietary: "veg" },
   { name: "Fresh Lime Soda", category: "Cold Drinks & Mocktails", dietary: "veg" },
-  { name: "Watermelon Fresh Juice", category: "Fresh Juices", dietary: "veg" },
   { name: "Sweet Lassi", category: "Cold Drinks & Mocktails", dietary: "veg" },
   { name: "Masala Chaas (Buttermilk)", category: "Cold Drinks & Mocktails", dietary: "veg" },
   { name: "Mineral Water Bottle", category: "Cold Drinks & Mocktails", dietary: "veg" },
+  { name: "Watermelon Fresh Juice", category: "Fresh Juices", dietary: "veg" },
+  { name: "Belgian Chocolate Waffle", category: "Desserts & Cakes", dietary: "veg" },
   { name: "Sizzling Brownie with Ice Cream", category: "Desserts & Cakes", dietary: "veg" },
   { name: "Chocolate Truffle Pastry", category: "Desserts & Cakes", dietary: "veg" },
   { name: "New York Cheesecake", category: "Desserts & Cakes", dietary: "veg" },
@@ -305,22 +310,63 @@ export const WORLDWIDE_EXTRAS: WorldwideExtraSuggestion[] = [
   { name: "Extra Lemon & Green Chilli", defaultPortion: "1 serve" },
 ];
 
-// Consonant-skeleton & edit-distance fuzzy scorer so spellings like "nudools" match "Noodles"
-function consonantSkeleton(s: string): string {
-  return s
+// Common spelling aliases so real-world typos match accurately without false positives
+const SPELLING_ALIASES: Record<string, string> = {
+  nudools: "noodles",
+  noodels: "noodles",
+  nudels: "noodles",
+  nudal: "noodles",
+  nudals: "noodles",
+  panir: "paneer",
+  pneer: "paneer",
+  piza: "pizza",
+  pija: "pizza",
+  burgur: "burger",
+  bargar: "burger",
+  biriyani: "biryani",
+  briyani: "biryani",
+  momoz: "momos",
+  momo: "momos",
+  sandwitch: "sandwich",
+  sandvich: "sandwich",
+  manchuriyan: "manchurian",
+  machurian: "manchurian",
+  shezwan: "schezwan",
+  sejwan: "schezwan",
+  onlion: "onion",
+  oniyon: "onion",
+  chiz: "cheese",
+  cheez: "cheese",
+  chees: "cheese",
+  cofi: "coffee",
+  cofee: "coffee",
+  kofi: "coffee",
+  fride: "fried",
+  fraid: "fried",
+  chiken: "chicken",
+  chikn: "chicken",
+  chikan: "chicken",
+  dosa: "dosa",
+  dhosa: "dosa",
+  pavbhaji: "pav bhaji",
+  panipuri: "pani puri",
+  vadapav: "vada pav",
+  gujrati: "gujarati",
+  panjabi: "punjabi",
+  kathiyavadi: "kathiyawadi",
+};
+
+function normalizeQuery(raw: string): string {
+  return raw
+    .trim()
     .toLowerCase()
-    .replace(/[^a-z0-9]/g, "")
-    .replace(/ph/g, "f")
-    .replace(/ck/g, "k")
-    .replace(/c(?=[eiy])/g, "s")
-    .replace(/c/g, "k")
-    .replace(/z/g, "s")
-    .replace(/[aeiouy]+/g, "")
-    .replace(/(.)\1+/g, "$1");
+    .split(/\s+/)
+    .map((w) => SPELLING_ALIASES[w] || w)
+    .join(" ");
 }
 
 function editDistance(a: string, b: string): number {
-  if (Math.abs(a.length - b.length) > 3) return 4;
+  if (Math.abs(a.length - b.length) > 2) return 3;
   const dp: number[] = Array.from({ length: b.length + 1 }, (_, i) => i);
   for (let i = 1; i <= a.length; i++) {
     let prev = dp[0];
@@ -338,96 +384,117 @@ function editDistance(a: string, b: string): number {
   return dp[b.length];
 }
 
-export function fuzzyScore(query: string, candidate: string): number {
-  const q = query.trim().toLowerCase();
+// Strict & accurate matcher: every typed word must genuinely match a word in the candidate
+export function strictSearchScore(rawQuery: string, candidate: string): number {
+  const q = normalizeQuery(rawQuery);
   if (!q) return 10;
-  const c = candidate.toLowerCase();
 
+  const c = candidate.toLowerCase();
   if (c === q) return 100;
   if (c.startsWith(q)) return 95;
-  if (c.includes(q)) return 85;
+  if (c.includes(q)) return 88;
 
   const qWords = q.split(/\s+/).filter(Boolean);
   const cWords = c.split(/[\s&/()-]+/).filter(Boolean);
 
-  // Check if all query words match phonetically or by small typo
-  let matchedWords = 0;
   for (const qw of qWords) {
-    const qSkel = consonantSkeleton(qw);
-    const hit = cWords.some((cw) => {
+    const wordMatches = cWords.some((cw) => {
       if (cw.startsWith(qw) || cw.includes(qw)) return true;
-      const cSkel = consonantSkeleton(cw);
-      if (qSkel.length >= 2 && (cSkel.startsWith(qSkel) || cSkel.includes(qSkel))) {
-        return true;
-      }
-      if (qw.length >= 4 && cw.length >= 4 && editDistance(qw, cw) <= 2) {
-        return true;
-      }
-      if (qSkel.length >= 3 && cSkel.length >= 3 && editDistance(qSkel, cSkel) <= 1) {
-        return true;
+      // Allow 1-2 character typo only for words of length >= 4
+      if (qw.length >= 4 && cw.length >= 4) {
+        const maxEdits = qw.length >= 6 ? 2 : 1;
+        return editDistance(qw, cw) <= maxEdits;
       }
       return false;
     });
-    if (hit) matchedWords++;
+    if (!wordMatches) {
+      return 0; // Reject unrelated items!
+    }
   }
 
-  if (matchedWords === qWords.length && qWords.length > 0) {
-    return 75;
+  return 78;
+}
+
+export function getAllCategoryOptions(existingNames: string[]): string[] {
+  const seen = new Set<string>();
+  const combined: string[] = [];
+  for (const name of [...existingNames, ...WORLDWIDE_CATEGORIES]) {
+    const key = name.trim().toLowerCase();
+    if (key && !seen.has(key)) {
+      seen.add(key);
+      combined.push(name);
+    }
   }
-  if (matchedWords > 0) {
-    return 45;
-  }
-  return 0;
+  return combined;
 }
 
 export function searchWorldwideCategories(
   query: string,
   existingNames: string[]
 ): string[] {
-  const seen = new Set<string>();
-  const combined: string[] = [];
-  for (const name of [...existingNames, ...WORLDWIDE_CATEGORIES]) {
-    const key = name.trim().toLowerCase();
-    if (!seen.has(key)) {
-      seen.add(key);
-      combined.push(name);
-    }
-  }
-  if (!query.trim()) return combined.slice(0, 14);
+  const all = getAllCategoryOptions(existingNames);
+  const q = query.trim();
 
-  return combined
-    .map((name) => ({ name, score: fuzzyScore(query, name) }))
+  // If empty OR already an exact category name, show the full clean list so user can easily switch!
+  if (!q || all.some((c) => c.toLowerCase() === q.toLowerCase())) {
+    return all;
+  }
+
+  return all
+    .map((name) => ({ name, score: strictSearchScore(q, name) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 12)
     .map((x) => x.name);
 }
 
-export function searchWorldwideDishes(query: string): WorldwideDishSuggestion[] {
-  if (!query.trim()) return WORLDWIDE_DISHES.slice(0, 10);
+export function searchWorldwideDishes(
+  query: string,
+  selectedCategory: string
+): WorldwideDishSuggestion[] {
+  const q = query.trim();
+  const cat = selectedCategory.trim().toLowerCase();
 
-  return WORLDWIDE_DISHES.map((dish) => ({
-    dish,
-    score: Math.max(
-      fuzzyScore(query, dish.name),
-      Math.floor(fuzzyScore(query, dish.category) * 0.6)
-    ),
-  }))
-    .filter((x) => x.score >= 45)
+  const categoryDishes = cat
+    ? WORLDWIDE_DISHES.filter((d) => d.category.toLowerCase() === cat)
+    : [];
+
+  // If dish input is empty OR exact match to an already selected dish, show dishes of the chosen Category!
+  const isExactSelected =
+    q !== "" && WORLDWIDE_DISHES.some((d) => d.name.toLowerCase() === q.toLowerCase());
+
+  if (!q || isExactSelected) {
+    if (categoryDishes.length > 0) {
+      return categoryDishes;
+    }
+    return WORLDWIDE_DISHES.slice(0, 15);
+  }
+
+  // Otherwise search accurately across dishes, giving a bonus to dishes in the selected category
+  return WORLDWIDE_DISHES.map((dish) => {
+    const nameScore = strictSearchScore(q, dish.name);
+    if (nameScore === 0) return { dish, score: 0 };
+    const sameCategoryBonus =
+      cat && dish.category.toLowerCase() === cat ? 15 : 0;
+    return { dish, score: nameScore + sameCategoryBonus };
+  })
+    .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 10)
+    .slice(0, 12)
     .map((x) => x.dish);
 }
 
 export function searchWorldwideExtras(query: string): WorldwideExtraSuggestion[] {
-  if (!query.trim()) return WORLDWIDE_EXTRAS.slice(0, 10);
+  const q = query.trim();
+  if (!q || WORLDWIDE_EXTRAS.some((e) => e.name.toLowerCase() === q.toLowerCase())) {
+    return WORLDWIDE_EXTRAS;
+  }
 
   return WORLDWIDE_EXTRAS.map((extra) => ({
     extra,
-    score: fuzzyScore(query, extra.name),
+    score: strictSearchScore(q, extra.name),
   }))
-    .filter((x) => x.score >= 45)
+    .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score)
-    .slice(0, 10)
+    .slice(0, 12)
     .map((x) => x.extra);
 }

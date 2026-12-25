@@ -15,7 +15,6 @@ import {
   Settings2,
   Sparkles,
   Trash2,
-  Utensils,
   X,
 } from "lucide-react";
 import {
@@ -80,8 +79,6 @@ export function MenuManagerWorkspace({
 }: MenuManagerWorkspaceProps) {
   const router = useRouter();
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
-
-  // Saved Add-ons list synced locally so inline creation reflects immediately
   const [localAddOns, setLocalAddOns] = useState<MenuAddOnItem[]>(addOns);
 
   // Live Menu filters
@@ -90,11 +87,11 @@ export function MenuManagerWorkspace({
   const [togglingDishId, setTogglingDishId] = useState<string | null>(null);
   const [showManageDrawer, setShowManageDrawer] = useState(false);
 
-  // Unified Step-by-Step Dish Form State (always open when 0 dishes so owner starts right away)
+  // Unified Step-by-Step Dish Form State
   const [showDishForm, setShowDishForm] = useState(dishes.length === 0);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
 
-  // Step 1 & 2: Category & Dish autocomplete
+  // Step 1: Category FIRST -> Step 2: Matching Dish Name
   const [categoryInput, setCategoryInput] = useState(categories[0]?.name_en || "");
   const [showCatDropdown, setShowCatDropdown] = useState(false);
   const [dishName, setDishName] = useState("");
@@ -105,7 +102,7 @@ export function MenuManagerWorkspace({
   const [dishImageUrl, setDishImageUrl] = useState("");
   const [dishAvailable, setDishAvailable] = useState(true);
 
-  // Step 4: Pricing (Single / Half & Full / Custom)
+  // Step 3: Pricing
   const [pricingMode, setPricingMode] = useState<PricingMode>("single");
   const [singlePrice, setSinglePrice] = useState("");
   const [halfPrice, setHalfPrice] = useState("");
@@ -114,7 +111,7 @@ export function MenuManagerWorkspace({
   const [fullVariantId, setFullVariantId] = useState<string | undefined>(undefined);
   const [customVariants, setCustomVariants] = useState<DraftVariant[]>([]);
 
-  // Step 5: Extras / Add-ons (Zomato-style checkbox + auto-carry to future dishes)
+  // Step 5: Extras / Add-ons
   const [allowAddons, setAllowAddons] = useState(true);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(
     addOns.filter((a) => a.auto_attach).map((a) => a.id)
@@ -125,18 +122,17 @@ export function MenuManagerWorkspace({
   const [extraPriceInput, setExtraPriceInput] = useState("");
   const [addingExtra, setAddingExtra] = useState(false);
 
-  // Step 6: Customer Special Instructions checkbox (for QR menu)
+  // Step 6: Customer Special Instructions
   const [allowInstructions, setAllowInstructions] = useState(true);
 
   const [uploadingImage, setUploadingImage] = useState(false);
   const [savingDish, setSavingDish] = useState(false);
 
-  // Keep synced if props refresh
   const activeAddOns = localAddOns.length >= addOns.length ? localAddOns : addOns;
 
   const existingCatNames = categories.map((c) => c.name_en);
   const categorySuggestions = searchWorldwideCategories(categoryInput, existingCatNames);
-  const dishSuggestions = searchWorldwideDishes(dishName);
+  const dishSuggestions = searchWorldwideDishes(dishName, categoryInput);
   const extraSuggestions = searchWorldwideExtras(extraNameInput);
 
   function resetFormForNewDish() {
@@ -157,7 +153,6 @@ export function MenuManagerWorkspace({
     setHalfVariantId(undefined);
     setFullVariantId(undefined);
     setCustomVariants([]);
-    // Auto-select all saved restaurant extras for every new dish!
     setAllowAddons(true);
     setSelectedAddOnIds(activeAddOns.filter((a) => a.auto_attach).map((a) => a.id));
     setAllowInstructions(true);
@@ -247,7 +242,7 @@ export function MenuManagerWorkspace({
         setNotice({ type: "err", text: data.error || "Image upload failed." });
       } else {
         setDishImageUrl(data.url);
-        setNotice({ type: "ok", text: "Photo uploaded! Tap Save Dish below to save." });
+        setNotice({ type: "ok", text: "Photo uploaded! Tap Save Dish below to keep it." });
       }
     } catch {
       setNotice({ type: "err", text: "Network error while uploading image." });
@@ -355,7 +350,7 @@ export function MenuManagerWorkspace({
     setNotice(null);
 
     if (!categoryInput.trim()) {
-      setNotice({ type: "err", text: "Please select or type a Category." });
+      setNotice({ type: "err", text: "Please select or type a Category in Step 1." });
       return;
     }
 
@@ -452,7 +447,7 @@ export function MenuManagerWorkspace({
           type: "ok",
           text: editingDishId
             ? `"${dishName}" updated & auto-translated for EN / GU / HI!`
-            : `"${dishName}" added to menu! Ready to add your next dish.`,
+            : `"${dishName}" saved to menu! Tap + Add New Dish for your next item.`,
         });
         setShowDishForm(false);
         setEditingDishId(null);
@@ -560,7 +555,7 @@ export function MenuManagerWorkspace({
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-      {/* Top Bar: Summary + Primary Add Dish Button */}
+      {/* Top Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4">
         <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm">
           <div>
@@ -591,14 +586,14 @@ export function MenuManagerWorkspace({
         </button>
       </div>
 
-      {/* Auto-Language & Worldwide Catalog Info */}
+      {/* Info Banner */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
         <Languages className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
         <p>
-          <strong>All-in-One Worldwide Menu Builder:</strong> Just pick or type
-          any dish (even rough spellings like <em>&ldquo;nudools&rdquo;</em> or{" "}
-          <em>&ldquo;panir&rdquo;</em>) — categories, food type &amp; Gujarati /
-          Hindi translations happen automatically for your QR customers.
+          <strong>Simple 1-Page Menu Builder:</strong> Pick a Category in Step 1,
+          then Step 2 automatically shows matching dishes for that category (or
+          type any spelling like <em>&ldquo;nudools&rdquo;</em> /{" "}
+          <em>&ldquo;panir&rdquo;</em>). Gujarati &amp; Hindi auto-translate on save.
         </p>
       </div>
 
@@ -628,7 +623,7 @@ export function MenuManagerWorkspace({
                 {editingDishId ? "Edit Dish" : "Add New Dish (Step by Step)"}
               </h2>
               <p className="text-xs text-slate-500">
-                Everything in one place — no need to switch tabs.
+                Follow steps 1 to 6 below — Category &amp; Dish stay automatically matched.
               </p>
             </div>
             {dishes.length > 0 && (
@@ -642,141 +637,70 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 1: DISH PHOTO */}
-          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-            <div className="flex flex-wrap items-center gap-4">
-              {dishImageUrl ? (
-                <img
-                  src={dishImageUrl}
-                  alt="Dish preview"
-                  className="h-20 w-20 rounded-xl border border-slate-200 object-cover"
-                />
-              ) : (
-                <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
-                  <ImagePlus className="h-6 w-6" />
-                </div>
-              )}
-              <div className="flex-1 space-y-1.5">
-                <p className="text-sm font-bold text-slate-900">
-                  1. Dish Photo (Optional — add now or later)
-                </p>
-                <p className="text-xs text-slate-500">JPG, PNG, WebP up to 2 MB.</p>
-                <div className="flex flex-wrap gap-2 pt-0.5">
-                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
-                    <ImagePlus className="h-4 w-4" />
-                    {uploadingImage
-                      ? "Uploading..."
-                      : dishImageUrl
-                        ? "Change Photo"
-                        : "Upload Photo"}
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp"
-                      disabled={uploadingImage}
-                      onChange={handleImageUpload}
-                      className="hidden"
-                    />
-                  </label>
-                  {dishImageUrl && (
-                    <button
-                      type="button"
-                      onClick={() => setDishImageUrl("")}
-                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* STEP 2 & 3: DISH NAME (WORLDWIDE AUTOCOMPLETE) + CATEGORY (WORLDWIDE) + FOOD TYPE */}
+          {/* STEP 1 & STEP 2: CATEGORY FIRST -> MATCHING DISH NAME */}
           <div className="grid gap-4 sm:grid-cols-2">
-            {/* Smart Worldwide Dish Name */}
-            <div className="relative sm:col-span-2">
-              <label className="block text-sm font-bold text-slate-800">
-                2. Dish Name * (Search worldwide dishes or type your own)
-              </label>
-              <input
-                type="text"
-                required
-                value={dishName}
-                onFocus={() => setShowDishDropdown(true)}
-                onBlur={() => setTimeout(() => setShowDishDropdown(false), 180)}
-                onChange={(e) => {
-                  setDishName(e.target.value);
-                  setShowDishDropdown(true);
-                }}
-                placeholder="Type e.g. nudools, paneer tikka, pizza, cold coffee..."
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
-              />
-
-              {showDishDropdown && dishSuggestions.length > 0 && (
-                <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
-                  <div className="border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
-                    Worldwide Dish Suggestions (Tap to auto-fill, or keep typing custom name)
-                  </div>
-                  {dishSuggestions.map((item) => (
-                    <button
-                      key={item.name}
-                      type="button"
-                      onMouseDown={() => {
-                        setDishName(item.name);
-                        setDishDietary(item.dietary);
-                        if (!categoryInput.trim() || !editingDishId) {
-                          setCategoryInput(item.category);
-                        }
-                        setShowDishDropdown(false);
-                      }}
-                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm hover:bg-orange-50"
-                    >
-                      <span className="font-semibold text-slate-900">{item.name}</span>
-                      <span className="flex items-center gap-2 text-xs text-slate-500">
-                        <span>{item.category}</span>
-                        <DietaryBadge type={item.dietary} />
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            {/* Smart Worldwide Category Picker */}
+            {/* STEP 1: CATEGORY FIRST */}
             <div className="relative">
               <label className="block text-sm font-bold text-slate-800">
-                3. Category * (Pick worldwide or type custom)
+                1. Select Category * (Or type your own)
               </label>
-              <input
-                type="text"
-                required
-                value={categoryInput}
-                onFocus={() => setShowCatDropdown(true)}
-                onBlur={() => setTimeout(() => setShowCatDropdown(false), 180)}
-                onChange={(e) => {
-                  setCategoryInput(e.target.value);
-                  setShowCatDropdown(true);
-                }}
-                placeholder="Select e.g. Starters, Pizza, Noodles, Coffee..."
-                className="mt-1.5 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
-              />
+              <div className="relative mt-1.5">
+                <input
+                  type="text"
+                  required
+                  value={categoryInput}
+                  onFocus={() => setShowCatDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowCatDropdown(false), 180)}
+                  onChange={(e) => {
+                    setCategoryInput(e.target.value);
+                    setShowCatDropdown(true);
+                  }}
+                  placeholder="Pick e.g. Pizza, Burgers, Noodles, Punjabi..."
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-9 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+                />
+                {categoryInput && (
+                  <button
+                    type="button"
+                    aria-label="Clear category"
+                    onClick={() => {
+                      setCategoryInput("");
+                      setShowCatDropdown(true);
+                    }}
+                    className="absolute right-2.5 top-2.5 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
               {showCatDropdown && categorySuggestions.length > 0 && (
-                <div className="absolute z-20 mt-1 max-h-56 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                <div className="absolute z-30 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="sticky top-0 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                    All Worldwide Categories ({categorySuggestions.length})
+                  </div>
                   {categorySuggestions.map((catName) => {
                     const isExisting = existingCatNames.some(
                       (n) => n.toLowerCase() === catName.toLowerCase()
                     );
+                    const isCurrent =
+                      catName.toLowerCase() === categoryInput.trim().toLowerCase();
                     return (
                       <button
                         key={catName}
                         type="button"
                         onMouseDown={() => {
                           setCategoryInput(catName);
+                          // Clear old dish suggestion if switching category on a brand new dish
+                          if (!editingDishId) {
+                            setDishName("");
+                          }
                           setShowCatDropdown(false);
                         }}
-                        className="flex w-full items-center justify-between px-3.5 py-2 text-left text-sm hover:bg-orange-50"
+                        className={`flex w-full items-center justify-between px-3.5 py-2 text-left text-sm hover:bg-orange-50 ${
+                          isCurrent ? "bg-orange-50/70 font-bold text-orange-800" : ""
+                        }`}
                       >
-                        <span className="font-medium text-slate-900">{catName}</span>
+                        <span className="text-slate-900">{catName}</span>
                         {isExisting && (
                           <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-800">
                             Your Cafe
@@ -789,7 +713,7 @@ export function MenuManagerWorkspace({
               )}
             </div>
 
-            {/* Food Type */}
+            {/* FOOD TYPE */}
             <div>
               <label className="block text-sm font-bold text-slate-800">
                 Food Type *
@@ -818,7 +742,83 @@ export function MenuManagerWorkspace({
               </div>
             </div>
 
-            {/* Optional Description & Weight/Portion */}
+            {/* STEP 2: MATCHING DISH NAME */}
+            <div className="relative sm:col-span-2">
+              <label className="block text-sm font-bold text-slate-800">
+                2. Dish Name *{" "}
+                <span className="font-normal text-slate-500">
+                  {categoryInput.trim()
+                    ? `(Showing ${categoryInput.trim()} dishes — or type any dish name)`
+                    : "(Type e.g. nudools, panir, pizza, burger...)"}
+                </span>
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  type="text"
+                  required
+                  value={dishName}
+                  onFocus={() => setShowDishDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowDishDropdown(false), 180)}
+                  onChange={(e) => {
+                    setDishName(e.target.value);
+                    setShowDishDropdown(true);
+                  }}
+                  placeholder={
+                    categoryInput.trim()
+                      ? `Tap to pick a ${categoryInput.trim()} dish, or type custom name...`
+                      : "Type e.g. nudools, paneer tikka, margherita pizza..."
+                  }
+                  className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-9 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+                />
+                {dishName && (
+                  <button
+                    type="button"
+                    aria-label="Clear dish name"
+                    onClick={() => {
+                      setDishName("");
+                      setShowDishDropdown(true);
+                    }}
+                    className="absolute right-2.5 top-2.5 rounded-md p-0.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                )}
+              </div>
+
+              {showDishDropdown && dishSuggestions.length > 0 && (
+                <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
+                  <div className="sticky top-0 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
+                    {dishName.trim()
+                      ? `Matching Dishes (${dishSuggestions.length}) — tapping also syncs Category & Veg/Non-Veg`
+                      : categoryInput.trim()
+                        ? `Popular ${categoryInput.trim()} Dishes`
+                        : "Popular Worldwide Dishes"}
+                  </div>
+                  {dishSuggestions.map((item) => (
+                    <button
+                      key={item.name}
+                      type="button"
+                      onMouseDown={() => {
+                        setDishName(item.name);
+                        setDishDietary(item.dietary);
+                        // ALWAYS sync category to match the chosen dish!
+                        setCategoryInput(item.category);
+                        setShowDishDropdown(false);
+                      }}
+                      className="flex w-full items-center justify-between gap-2 px-3.5 py-2.5 text-left text-sm hover:bg-orange-50"
+                    >
+                      <span className="font-semibold text-slate-900">{item.name}</span>
+                      <span className="flex items-center gap-2 text-xs text-slate-500">
+                        <span>{item.category}</span>
+                        <DietaryBadge type={item.dietary} />
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Optional Description & Weight */}
             <div>
               <label className="block text-xs font-semibold text-slate-700">
                 Short Description (Optional)
@@ -827,7 +827,7 @@ export function MenuManagerWorkspace({
                 type="text"
                 value={dishDesc}
                 onChange={(e) => setDishDesc(e.target.value)}
-                placeholder="e.g., Tossed with fresh veggies & spicy sauces"
+                placeholder="e.g., Freshly cooked with house spices"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
               />
             </div>
@@ -846,10 +846,10 @@ export function MenuManagerWorkspace({
             </div>
           </div>
 
-          {/* STEP 4: QUANTITY & PRICING (SINGLE / HALF & FULL / CUSTOM) */}
+          {/* STEP 3: QUANTITY & PRICING */}
           <div className="rounded-xl border border-slate-200 p-4">
             <p className="text-sm font-bold text-slate-900">
-              4. Quantity &amp; Pricing *
+              3. Quantity &amp; Pricing *
             </p>
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               {[
@@ -991,7 +991,56 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 5: ZOMATO-STYLE EXTRAS / ADD-ONS WITH MASTER CHECKBOX + INLINE ADD */}
+          {/* STEP 4: DISH PHOTO */}
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
+            <div className="flex flex-wrap items-center gap-4">
+              {dishImageUrl ? (
+                <img
+                  src={dishImageUrl}
+                  alt="Dish preview"
+                  className="h-20 w-20 rounded-xl border border-slate-200 object-cover"
+                />
+              ) : (
+                <div className="flex h-20 w-20 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-white text-slate-400">
+                  <ImagePlus className="h-6 w-6" />
+                </div>
+              )}
+              <div className="flex-1 space-y-1.5">
+                <p className="text-sm font-bold text-slate-900">
+                  4. Dish Photo (Optional — add now or later)
+                </p>
+                <p className="text-xs text-slate-500">JPG, PNG, WebP up to 2 MB.</p>
+                <div className="flex flex-wrap gap-2 pt-0.5">
+                  <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800">
+                    <ImagePlus className="h-4 w-4" />
+                    {uploadingImage
+                      ? "Uploading..."
+                      : dishImageUrl
+                        ? "Change Photo"
+                        : "Upload Photo"}
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      disabled={uploadingImage}
+                      onChange={handleImageUpload}
+                      className="hidden"
+                    />
+                  </label>
+                  {dishImageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setDishImageUrl("")}
+                      className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* STEP 5: EXTRAS / ADD-ONS */}
           <div className="rounded-xl border border-slate-200 p-4">
             <label className="flex cursor-pointer items-start gap-3">
               <input
@@ -1013,20 +1062,19 @@ export function MenuManagerWorkspace({
                   5. Allow Extra Items / Add-ons on this dish (Optional)
                 </p>
                 <p className="text-xs text-slate-500">
-                  Keep checked to show extras (like Extra Onion 50g — ₹40, Extra
-                  Cheese). Uncheck if this dish should have NO extras. Any extra
-                  you create once automatically appears on all future dishes!
+                  Checked = customers can add extras (e.g. Extra Onion 50g — ₹40).
+                  Uncheck if this dish should have NO extras. Saved extras
+                  automatically carry to every new dish.
                 </p>
               </div>
             </label>
 
             {allowAddons && (
               <div className="mt-4 space-y-4 border-t border-slate-100 pt-4">
-                {/* Saved Extras Pills */}
                 {activeAddOns.length > 0 && (
                   <div>
                     <p className="text-xs font-semibold text-slate-600">
-                      Tap to include / exclude extras for this dish:
+                      Tap to turn extras ON/OFF for this dish:
                     </p>
                     <div className="mt-2 flex flex-wrap gap-2">
                       {activeAddOns.map((a) => {
@@ -1054,7 +1102,7 @@ export function MenuManagerWorkspace({
                   </div>
                 )}
 
-                {/* Inline Quick Add New Extra (with Worldwide Suggestions + Grams + Price) */}
+                {/* Inline Quick Add Extra */}
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                     <Sparkles className="h-3.5 w-3.5 text-orange-600" />
@@ -1073,7 +1121,7 @@ export function MenuManagerWorkspace({
                           setExtraNameInput(e.target.value);
                           setShowExtraDropdown(true);
                         }}
-                        placeholder="Extra name (e.g., Extra Onion, Extra Cheese)"
+                        placeholder="Pick or type e.g. Extra Onion, Extra Cheese"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                       />
                       {showExtraDropdown && extraSuggestions.length > 0 && (
@@ -1106,7 +1154,7 @@ export function MenuManagerWorkspace({
                         type="text"
                         value={extraPortionInput}
                         onChange={(e) => setExtraPortionInput(e.target.value)}
-                        placeholder="Qty/Grams (opt, e.g. 50g)"
+                        placeholder="Grams/Qty (opt, e.g. 50g)"
                         className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
                       />
                     </div>
@@ -1139,7 +1187,7 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 6: CUSTOMER INSTRUCTIONS + STOCK STATUS */}
+          {/* STEP 6: CUSTOMER INSTRUCTIONS + STOCK */}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
               <input
@@ -1154,8 +1202,8 @@ export function MenuManagerWorkspace({
                   6. Customer Cooking Note on QR Menu
                 </p>
                 <p className="text-xs text-slate-500">
-                  Lets customer type instructions under this dish (e.g., &ldquo;Less
-                  spicy, no onion, extra crispy&rdquo;).
+                  Customers can write notes under this dish (e.g., &ldquo;Less spicy,
+                  no onion&rdquo;).
                 </p>
               </div>
             </label>
@@ -1172,7 +1220,7 @@ export function MenuManagerWorkspace({
                   Dish is In Stock Right Now
                 </p>
                 <p className="text-xs text-slate-500">
-                  You can toggle In Stock / Out of Stock anytime in 1 tap.
+                  Toggle In Stock / Out of Stock anytime in 1 tap.
                 </p>
               </div>
             </label>
@@ -1203,9 +1251,7 @@ export function MenuManagerWorkspace({
         </form>
       )}
 
-      {/* ==================================================================== */}
-      {/* YOUR LIVE MENU (FILTER + SEARCH + CARDS)                             */}
-      {/* ==================================================================== */}
+      {/* LIVE MENU CARDS */}
       {dishes.length > 0 && (
         <section className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
@@ -1368,9 +1414,7 @@ export function MenuManagerWorkspace({
         </section>
       )}
 
-      {/* ==================================================================== */}
-      {/* COMPACT MANAGE CATEGORIES & SAVED EXTRAS DRAWER (OPTIONAL)           */}
-      {/* ==================================================================== */}
+      {/* MANAGE CATEGORIES & SAVED EXTRAS */}
       {(categories.length > 0 || activeAddOns.length > 0) && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <button
