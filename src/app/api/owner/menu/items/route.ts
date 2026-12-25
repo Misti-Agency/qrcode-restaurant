@@ -3,12 +3,11 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { autoTranslateTriple } from "@/lib/i18n/autoTranslate";
 
 const variantInputSchema = z.object({
   id: z.string().uuid().optional(),
-  nameEn: z.string().trim().min(1, "Variant name is required.").max(60),
-  nameGu: z.string().trim().max(60).optional().nullable(),
-  nameHi: z.string().trim().max(60).optional().nullable(),
+  name: z.string().trim().min(1, "Portion/size name is required.").max(60),
   price: z.number().min(0, "Variant price cannot be negative.").max(100000),
   isDefault: z.boolean().optional().default(false),
   isAvailable: z.boolean().optional().default(true),
@@ -16,13 +15,9 @@ const variantInputSchema = z.object({
 
 const createItemSchema = z.object({
   categoryId: z.string().uuid("Please select a category."),
-  nameEn: z.string().trim().min(1, "Dish name (English) is required.").max(120),
-  nameGu: z.string().trim().max(120).optional().nullable(),
-  nameHi: z.string().trim().max(120).optional().nullable(),
-  descriptionEn: z.string().trim().max(400).optional().nullable(),
-  descriptionGu: z.string().trim().max(400).optional().nullable(),
-  descriptionHi: z.string().trim().max(400).optional().nullable(),
-  basePrice: z.number().min(0, "Base price cannot be negative.").max(100000),
+  name: z.string().trim().min(1, "Dish name is required.").max(120),
+  description: z.string().trim().max(400).optional().nullable(),
+  basePrice: z.number().min(0, "Price cannot be negative.").max(100000),
   dietaryType: z.enum(["veg", "non_veg", "egg"]),
   imageUrl: z.string().url().optional().nullable().or(z.literal("")),
   isAvailable: z.boolean().optional().default(true),
@@ -39,6 +34,9 @@ const quickToggleSchema = z.object({
 
 const fullUpdateItemSchema = createItemSchema.extend({
   id: z.string().uuid("Invalid dish ID."),
+  manualNameGu: z.string().trim().max(120).optional().nullable(),
+  manualNameHi: z.string().trim().max(120).optional().nullable(),
+  useManualTranslations: z.boolean().optional().default(false),
 });
 
 const deleteItemSchema = z.object({
@@ -65,7 +63,6 @@ export async function POST(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const supabase = await createServerSupabaseClient();
 
-    // Verify category strictly belongs to this restaurant
     const { data: cat } = await supabase
       .from("menu_categories")
       .select("id")
@@ -80,19 +77,30 @@ export async function POST(request: Request) {
       );
     }
 
-    // 1. Insert menu_item
+    const [nameTr, descTr, variantTrList] = await Promise.all([
+      autoTranslateTriple(d.name),
+      autoTranslateTriple(d.description),
+      Promise.all(d.variants.map((v) => autoTranslateTriple(v.name))),
+    ]);
+
+    const finalName = nameTr || { en: d.name, gu: d.name, hi: d.name };
+    const effectiveBasePrice =
+      d.variants.length > 0
+        ? Math.min(...d.variants.map((v) => v.price))
+        : d.basePrice;
+
     const { data: item, error: itemErr } = await supabase
       .from("menu_items")
       .insert({
         restaurant_id: restaurantId,
         category_id: d.categoryId,
-        name_en: d.nameEn,
-        name_gu: d.nameGu || null,
-        name_hi: d.nameHi || null,
-        description_en: d.descriptionEn || null,
-        description_gu: d.descriptionGu || null,
-        description_hi: d.descriptionHi || null,
-        base_price: d.basePrice,
+        name_en: finalName.en,
+        name_gu: finalName.gu,
+        name_hi: finalName.hi,
+        description_en: descTr?.en || null,
+        description_gu: descTr?.gu || null,
+        description_hi: descTr?.hi || null,
+        base_price: effectiveBasePrice,
         dietary_type: d.dietaryType,
         image_url: d.imageUrl || null,
         is_available: d.isAvailable,
@@ -109,20 +117,22 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Insert variants if provided
     if (d.variants.length > 0) {
       const hasDefault = d.variants.some((v) => v.isDefault);
-      const variantRows = d.variants.map((v, idx) => ({
-        restaurant_id: restaurantId,
-        menu_item_id: item.id,
-        name_en: v.nameEn,
-        name_gu: v.nameGu || null,
-        name_hi: v.nameHi || null,
-        price: v.price,
-        is_default: hasDefault ? v.isDefault : idx === 0,
-        is_available: v.isAvailable,
-        sort_order: idx,
-      }));
+      const variantRows = d.variants.map((v, idx) => {
+        const vTr = variantTrList[idx] || { en: v.name, gu: v.name, hi: v.name };
+        return {
+          restaurant_id: restaurantId,
+          menu_item_id: item.id,
+          name_en: vTr.en,
+          name_gu: vTr.gu,
+          name_hi: vTr.hi,
+          price: v.price,
+          is_default: hasDefault ? v.isDefault : idx === 0,
+          is_available: v.isAvailable,
+          sort_order: idx,
+        };
+      });
 
       const { error: varErr } = await supabase
         .from("item_variants")
@@ -132,7 +142,6 @@ export async function POST(request: Request) {
       }
     }
 
-    // 3. Link add-ons (verify they belong to this restaurant)
     if (d.addOnIds.length > 0) {
       const { data: validAddons } = await supabase
         .from("add_ons")
@@ -159,8 +168,8 @@ export async function POST(request: Request) {
       entityType: "menu_item",
       entityId: item.id,
       metadata: {
-        nameEn: d.nameEn,
-        basePrice: d.basePrice,
+        inputName: d.name,
+        basePrice: effectiveBasePrice,
         variantsCount: d.variants.length,
         addOnsCount: d.addOnIds.length,
       },
@@ -188,7 +197,7 @@ export async function PATCH(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const supabase = await createServerSupabaseClient();
 
-    // Fast path: 1-tap Out-of-Stock / In-Stock toggle
+    // Fast path: 1-tap Out-of-Stock toggle
     const quickParsed = quickToggleSchema.safeParse(body);
     if (quickParsed.success) {
       const { id, isAvailable } = quickParsed.data;
@@ -216,7 +225,6 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // Full edit path
     const parsed = fullUpdateItemSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -227,7 +235,6 @@ export async function PATCH(request: Request) {
 
     const d = parsed.data;
 
-    // Verify dish & category belong to this restaurant
     const [itemCheck, catCheck] = await Promise.all([
       supabase
         .from("menu_items")
@@ -250,17 +257,29 @@ export async function PATCH(request: Request) {
       );
     }
 
+    const [nameTr, descTr, variantTrList] = await Promise.all([
+      autoTranslateTriple(d.name),
+      autoTranslateTriple(d.description),
+      Promise.all(d.variants.map((v) => autoTranslateTriple(v.name))),
+    ]);
+
+    const finalName = nameTr || { en: d.name, gu: d.name, hi: d.name };
+    const effectiveBasePrice =
+      d.variants.length > 0
+        ? Math.min(...d.variants.map((v) => v.price))
+        : d.basePrice;
+
     const { error: updErr } = await supabase
       .from("menu_items")
       .update({
         category_id: d.categoryId,
-        name_en: d.nameEn,
-        name_gu: d.nameGu || null,
-        name_hi: d.nameHi || null,
-        description_en: d.descriptionEn || null,
-        description_gu: d.descriptionGu || null,
-        description_hi: d.descriptionHi || null,
-        base_price: d.basePrice,
+        name_en: finalName.en,
+        name_gu: d.useManualTranslations && d.manualNameGu ? d.manualNameGu : finalName.gu,
+        name_hi: d.useManualTranslations && d.manualNameHi ? d.manualNameHi : finalName.hi,
+        description_en: descTr?.en || null,
+        description_gu: descTr?.gu || null,
+        description_hi: descTr?.hi || null,
+        base_price: effectiveBasePrice,
         dietary_type: d.dietaryType,
         image_url: d.imageUrl || null,
         is_available: d.isAvailable,
@@ -273,7 +292,6 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: updErr.message }, { status: 500 });
     }
 
-    // Sync variants cleanly (keep existing IDs, insert new, delete removed)
     const { data: existingVars } = await supabase
       .from("item_variants")
       .select("id")
@@ -286,10 +304,11 @@ export async function PATCH(request: Request) {
 
     for (let idx = 0; idx < d.variants.length; idx++) {
       const v = d.variants[idx];
+      const vTr = variantTrList[idx] || { en: v.name, gu: v.name, hi: v.name };
       const row = {
-        name_en: v.nameEn,
-        name_gu: v.nameGu || null,
-        name_hi: v.nameHi || null,
+        name_en: vTr.en,
+        name_gu: vTr.gu,
+        name_hi: vTr.hi,
         price: v.price,
         is_default: hasDefault ? v.isDefault : idx === 0,
         is_available: v.isAvailable,
@@ -321,7 +340,6 @@ export async function PATCH(request: Request) {
         .eq("restaurant_id", restaurantId);
     }
 
-    // Sync add-on links
     await supabase
       .from("menu_item_add_ons")
       .delete()
@@ -353,7 +371,7 @@ export async function PATCH(request: Request) {
       action: "menu.item_updated",
       entityType: "menu_item",
       entityId: d.id,
-      metadata: { nameEn: d.nameEn, basePrice: d.basePrice },
+      metadata: { inputName: d.name, basePrice: effectiveBasePrice },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 

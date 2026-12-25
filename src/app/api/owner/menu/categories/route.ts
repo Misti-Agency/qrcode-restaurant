@@ -3,19 +3,16 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { autoTranslateTriple } from "@/lib/i18n/autoTranslate";
 
 const createCategorySchema = z.object({
-  nameEn: z.string().trim().min(1, "Category name (English) is required.").max(80),
-  nameGu: z.string().trim().max(80).optional().nullable(),
-  nameHi: z.string().trim().max(80).optional().nullable(),
+  name: z.string().trim().min(1, "Category name is required.").max(80),
   sortOrder: z.number().int().min(0).max(9999).optional().default(0),
 });
 
 const updateCategorySchema = z.object({
   id: z.string().uuid("Invalid category ID."),
-  nameEn: z.string().trim().min(1).max(80).optional(),
-  nameGu: z.string().trim().max(80).optional().nullable(),
-  nameHi: z.string().trim().max(80).optional().nullable(),
+  name: z.string().trim().min(1).max(80).optional(),
   sortOrder: z.number().int().min(0).max(9999).optional(),
   isActive: z.boolean().optional(),
 });
@@ -41,6 +38,12 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const translated = (await autoTranslateTriple(d.name)) || {
+      en: d.name,
+      gu: d.name,
+      hi: d.name,
+    };
+
     const restaurantId = guard.auth.membership.restaurantId;
     const supabase = await createServerSupabaseClient();
 
@@ -48,9 +51,9 @@ export async function POST(request: Request) {
       .from("menu_categories")
       .insert({
         restaurant_id: restaurantId,
-        name_en: d.nameEn,
-        name_gu: d.nameGu || null,
-        name_hi: d.nameHi || null,
+        name_en: translated.en,
+        name_gu: translated.gu,
+        name_hi: translated.hi,
         sort_order: d.sortOrder,
         is_active: true,
       })
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
       action: "menu.category_created",
       entityType: "menu_category",
       entityId: data.id,
-      metadata: { nameEn: d.nameEn },
+      metadata: { inputName: d.name, translated },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
@@ -103,9 +106,16 @@ export async function PATCH(request: Request) {
     const supabase = await createServerSupabaseClient();
 
     const payload: Record<string, unknown> = {};
-    if (d.nameEn !== undefined) payload.name_en = d.nameEn;
-    if (d.nameGu !== undefined) payload.name_gu = d.nameGu || null;
-    if (d.nameHi !== undefined) payload.name_hi = d.nameHi || null;
+    if (d.name !== undefined) {
+      const translated = (await autoTranslateTriple(d.name)) || {
+        en: d.name,
+        gu: d.name,
+        hi: d.name,
+      };
+      payload.name_en = translated.en;
+      payload.name_gu = translated.gu;
+      payload.name_hi = translated.hi;
+    }
     if (d.sortOrder !== undefined) payload.sort_order = d.sortOrder;
     if (d.isActive !== undefined) payload.is_active = d.isActive;
 
@@ -150,10 +160,7 @@ export async function DELETE(request: Request) {
     const body = await request.json();
     const parsed = deleteCategorySchema.safeParse(body);
     if (!parsed.success) {
-      return NextResponse.json(
-        { error: "Invalid category ID." },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: "Invalid category ID." }, { status: 400 });
     }
 
     const restaurantId = guard.auth.membership.restaurantId;

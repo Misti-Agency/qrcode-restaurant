@@ -3,19 +3,16 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { autoTranslateTriple } from "@/lib/i18n/autoTranslate";
 
 const createAddonSchema = z.object({
-  nameEn: z.string().trim().min(1, "Add-on name is required.").max(80),
-  nameGu: z.string().trim().max(80).optional().nullable(),
-  nameHi: z.string().trim().max(80).optional().nullable(),
+  name: z.string().trim().min(1, "Add-on name is required.").max(80),
   price: z.number().min(0, "Price cannot be negative.").max(100000),
 });
 
 const updateAddonSchema = z.object({
   id: z.string().uuid("Invalid add-on ID."),
-  nameEn: z.string().trim().min(1).max(80).optional(),
-  nameGu: z.string().trim().max(80).optional().nullable(),
-  nameHi: z.string().trim().max(80).optional().nullable(),
+  name: z.string().trim().min(1).max(80).optional(),
   price: z.number().min(0).max(100000).optional(),
   isAvailable: z.boolean().optional(),
 });
@@ -41,6 +38,12 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const translated = (await autoTranslateTriple(d.name)) || {
+      en: d.name,
+      gu: d.name,
+      hi: d.name,
+    };
+
     const restaurantId = guard.auth.membership.restaurantId;
     const supabase = await createServerSupabaseClient();
 
@@ -48,9 +51,9 @@ export async function POST(request: Request) {
       .from("add_ons")
       .insert({
         restaurant_id: restaurantId,
-        name_en: d.nameEn,
-        name_gu: d.nameGu || null,
-        name_hi: d.nameHi || null,
+        name_en: translated.en,
+        name_gu: translated.gu,
+        name_hi: translated.hi,
         price: d.price,
         is_available: true,
       })
@@ -68,7 +71,7 @@ export async function POST(request: Request) {
       action: "menu.addon_created",
       entityType: "add_on",
       entityId: data.id,
-      metadata: { nameEn: d.nameEn, price: d.price },
+      metadata: { inputName: d.name, price: d.price },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
 
@@ -103,9 +106,16 @@ export async function PATCH(request: Request) {
     const supabase = await createServerSupabaseClient();
 
     const payload: Record<string, unknown> = {};
-    if (d.nameEn !== undefined) payload.name_en = d.nameEn;
-    if (d.nameGu !== undefined) payload.name_gu = d.nameGu || null;
-    if (d.nameHi !== undefined) payload.name_hi = d.nameHi || null;
+    if (d.name !== undefined) {
+      const translated = (await autoTranslateTriple(d.name)) || {
+        en: d.name,
+        gu: d.name,
+        hi: d.name,
+      };
+      payload.name_en = translated.en;
+      payload.name_gu = translated.gu;
+      payload.name_hi = translated.hi;
+    }
     if (d.price !== undefined) payload.price = d.price;
     if (d.isAvailable !== undefined) payload.is_available = d.isAvailable;
 
