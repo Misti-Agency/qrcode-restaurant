@@ -1,17 +1,12 @@
-# Misti Orders — PROJECT_STATE.md
+# Misti Agency — Global SaaS Super Admin Control Center (PROJECT_STATE.md)
 
 ## Current Status
-- Completed:
-  - Phases 0–7: Foundation, Multi-tenant RLS, Auth & Unique Permanent Usernames, Super Admin Oversight + Live Sales Charts, Smart Menu Manager + 3-Sheet Excel Sync, Custom Branded QR Studio (fixed `Powered by Misti Agency` footer), 52+ World Languages Customer Menu & Cart, Live Orders & 3 Anti-Fake Security Modes (OTP / GPS+WiFi / Manual), Real-Time Operations (Cashier Queue with GPS Pin, Dark Kitchen Display Board, Waiter Board, Web Audio Chimes)
-  - Phase 8 + 8.5 (Global Multi-Currency, Table Billing, Thermal/PDF Receipts, Direct BYOK Payment Gateways & Customer Pay Bill at Table):
-    - Migration `0012` & `0013`: Global locale settings (`country_code`, `currency_code`, `currency_symbol`, `timezone`, `tax_label`, `tax_id_label`), AES-256-GCM encrypted BYOK gateway keys (`payment_gateway` = `razorpay` | `stripe` | `none`), `bills` full invoice schema
-    - Super Admin Global Locale Control (`/admin/locales` + `PATCH /api/admin/restaurants/locale`): 1-click presets for India (INR ₹ / GST), US (USD $ / Sales Tax), UAE (AED / VAT), UK (GBP £ / VAT), Europe (EUR € / VAT), Canada, Australia, Singapore, Saudi Arabia — automatically applied across Menu, Excel, QR Menu, Receipts & Checkout
-    - Owner Direct Gateway & Billing Page (`/owner/billing`): Connect Cafe's own Razorpay or Stripe API keys (100% money goes straight to restaurant bank; Misti Agency only collects subscription), Mode 4 Pay-First UPI option, Tax/Service Charge, Thermal Print & PDF Reprint
-    - Customer "Pay Bill at Table" (`GET /api/public/bill`, `POST /api/public/bill/pay`, `POST /api/public/bill/verify`, `CustomerPayBillModal`): Floating `Pay Bill` button after ordering with combined itemized bill, Direct Razorpay Popup / Stripe Checkout / UPI QR + **Pay Cash / Card at Counter** button + instant verified PDF Receipt download
-- Next Up: Phase 9 (Final Security Hardening, Legal Policy Pages for Merchant Gateway Approval, Vercel Production Deployment & Go-Live Checklist)
-
-## Key Architectural Decisions
-- Pure SaaS Subscription + BYOK Direct-to-Merchant Gateway architecture eliminates Payment Aggregator / escrow compliance risk for Misti Agency.
-- Zero external gateway SDK bloat: Razorpay Orders + HMAC-SHA256 verification and Stripe Checkout Sessions run via native server `fetch` + `node:crypto`, with keys encrypted at rest via AES-256-GCM (`src/lib/security/secretVault.ts`).
-- Every customer bill supports both Online Gateway and Cash-at-Counter settlement, keeping Cashier Today's Counter Collection and Owner/Super Admin Live Sales Charts in real-time sync.
-- Delivery Preference: Direct terminal `cat << 'EOF' > ...` commands.
+- Existing Restaurant SaaS (Phases 0–8.5): 100% Preserved & Operational (Owner Dashboard, Smart Menu Manager + Excel Sync, Branded QR Studio, 52+ Languages Customer QR Menu, Anti-Fake Security Modes, Real-Time Cashier/Kitchen/Waiter Boards, Table Billing + Thermal/PDF Receipts, Direct BYOK Razorpay/Stripe Gateways & Customer Pay Bill at Table).
+- Enterprise Super Admin Control Center Rollout:
+  - **PHASE 1 COMPLETED:**
+    - Migration `0014`: Permanent sequential IDs (`MST-REST-000001`, `MST-BR-000001`), extended business/location metadata on `restaurants`, `restaurant_owners`, `restaurant_branches`, `restaurant_documents`, `restaurant_registration_drafts`, `subscriptions`, `subscription_payments`, and private `restaurant-docs` storage bucket.
+    - Enterprise MISTI AGENCY Sidebar Shell (`AdminEnterpriseShell.tsx` + `src/app/(admin)/admin/layout.tsx`) in White / Navy / Blue / Cyan theme.
+    - Real-DB Global Super Admin Dashboard (`/admin` + `GET /api/admin/dashboard`) with 8 date filters, all restaurant status KPIs, infrastructure footprint, strict financial separation (Misti Agency MRR/ARR vs Restaurant Food-Order Metadata), live DB/API latency health, and recent admin/restaurant activity feeds.
+    - Complete Restaurant Management (`/admin/restaurants` & `/admin/restaurants/[id]`): 5-tab A–Z profile (Business/Location, Owner Details, Multi-Branch Manager, Secure One-Time Password Setup Link with zero plaintext storage, and Registration Documents verification).
+    - 8-Step Add Restaurant Wizard (`/admin/restaurants/new`) with draft save/resume + shared backend registration service supporting both Super Admin creation and Public Self-Registration (`POST /api/public/restaurant-register`).
+- **NEXT UP — PHASE 2:** Misti Agency — Restaurant Data Vault (complete A–Z searchable digital business history timeline) & Multi-Format Export Center (PDF, Excel, CSV, JSON with audit trail & download history).

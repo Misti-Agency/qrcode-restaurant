@@ -254,6 +254,7 @@ export function SuperAdminConsole({
                     <SlidersHorizontal className="h-4 w-4" />
                     Charts, Edit &amp; Full Records
                   </Link>
+                  <a href="/admin/locales" className="inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3 py-2 text-xs font-extrabold text-orange-700 hover:bg-orange-100">Currency &amp; Gateway Keys</a>
                   <button
                     type="button"
                     disabled={togglingId === rest.id}

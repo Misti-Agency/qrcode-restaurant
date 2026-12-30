@@ -1,8 +1,4 @@
-import { Suspense } from "react";
-import { redirect } from "next/navigation";
-import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
-import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import {
   AdminLocalesWorkspace,
   type AdminRestaurantLocaleRow,
@@ -11,21 +7,8 @@ import { decryptGatewaySecret } from "@/lib/security/secretVault";
 
 export const dynamic = "force-dynamic";
 
-async function AdminLocalesContent() {
-  const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
-
+export default async function AdminLocalesPage() {
   const admin = createAdminSupabaseClient();
-  const { data: profile } = await admin
-    .from("profiles")
-    .select("full_name, is_super_admin")
-    .eq("id", user.id)
-    .maybeSingle();
-
-  if (!profile?.is_super_admin) redirect("/login");
 
   const { data: restaurants } = await admin
     .from("restaurants")
@@ -85,34 +68,5 @@ async function AdminLocalesContent() {
     };
   });
 
-  return (
-    <div className="min-h-screen bg-slate-50">
-      <DashboardHeader
-        title="Misti Agency — Super Admin"
-        subtitle="Global Country, Currency & Owner Payment Gateways"
-        userName={profile.full_name || "Misti Super Admin"}
-        roleBadge="SUPER ADMIN"
-        accentColor="#0f172a"
-        navItems={[
-          { label: "Super Admin Control", href: "/admin" },
-          { label: "Country, Currency & Gateways", href: "/admin/locales" },
-        ]}
-      />
-      <AdminLocalesWorkspace initialRows={rows} />
-    </div>
-  );
-}
-
-export default function AdminLocalesPage() {
-  return (
-    <Suspense
-      fallback={
-        <div className="p-8 text-center text-sm text-slate-500">
-          Loading Global Currency &amp; Gateway Settings...
-        </div>
-      }
-    >
-      <AdminLocalesContent />
-    </Suspense>
-  );
+  return <AdminLocalesWorkspace initialRows={rows} />;
 }

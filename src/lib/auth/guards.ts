@@ -12,7 +12,7 @@ export interface AuthMembership {
     id: string;
     name: string;
     slug: string;
-    status: "active" | "suspended";
+    status: "active" | "trial" | "inactive" | "suspended" | "closed" | "pending_approval";
     primaryColor: string;
   };
 }
@@ -28,7 +28,7 @@ export interface AuthContext {
 export function getRoleHomePath(auth: AuthContext): string {
   if (auth.isSuperAdmin) return "/admin";
   if (!auth.membership) return "/login?error=no_role";
-  if (auth.membership.restaurant.status === "suspended") {
+  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
     return "/login?error=suspended";
   }
 
@@ -102,7 +102,7 @@ export async function getCurrentAuthContext(): Promise<AuthContext | null> {
             id: rawRestaurant.id,
             name: rawRestaurant.name,
             slug: rawRestaurant.slug,
-            status: rawRestaurant.status as "active" | "suspended",
+            status: rawRestaurant.status as "active" | "trial" | "inactive" | "suspended" | "closed" | "pending_approval",
             primaryColor: rawRestaurant.primary_color,
           },
         }
@@ -135,7 +135,7 @@ export async function requireRestaurantRolePage(
     redirect("/login?error=no_role");
   }
 
-  if (auth.membership.restaurant.status === "suspended") {
+  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
     redirect("/login?error=suspended");
   }
 
@@ -175,7 +175,7 @@ export async function requireRestaurantRoleApi(
   if (!auth.membership) {
     return { ok: false, status: 403, error: "No active restaurant membership." };
   }
-  if (auth.membership.restaurant.status === "suspended") {
+  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
     return {
       ok: false,
       status: 403,
