@@ -43,7 +43,6 @@ export async function POST(request: Request) {
     const admin = createAdminSupabaseClient();
     const clientIp = getClientIpFromHeaders(request.headers);
 
-    // 1. Verify restaurant & table QR token strictly
     const { data: restaurant } = await admin
       .from("restaurants")
       .select("id, name, slug, status, latitude, longitude")
@@ -78,7 +77,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // 2. Load restaurant security settings
     const { data: settings } = await admin
       .from("restaurant_settings")
       .select(
@@ -96,7 +94,6 @@ export async function POST(request: Request) {
       : [];
     const sessionExpiryHours = Number(settings?.session_expiry_hours) || 4;
 
-    // 3. Strictly fetch menu items, variants & add-ons from DB (NEVER trust client prices)
     const uniqueDishIds = Array.from(new Set(d.items.map((i) => i.dishId)));
     const uniqueAddOnIds = Array.from(
       new Set(d.items.flatMap((i) => i.addOnIds || []))
@@ -225,7 +222,6 @@ export async function POST(request: Request) {
       });
     }
 
-    // 4. Resume active table session OR create a new one
     const nowIso = new Date().toISOString();
     const expiresAtIso = new Date(
       Date.now() + sessionExpiryHours * 60 * 60 * 1000
@@ -255,13 +251,12 @@ export async function POST(request: Request) {
       }
     }
 
-    // Basic spam guard: max 10 orders per session per hour
     if (activeSession) {
       const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
       const { count: recentCount } = await admin
         .from("orders")
         .select("id", { count: "exact", head: true })
-        .eq("session_id", activeSession.id)
+        .eq("table_session_id", activeSession.id)
         .gte("created_at", oneHourAgo);
 
       if ((recentCount || 0) >= 10) {
@@ -280,7 +275,6 @@ export async function POST(request: Request) {
         (activeSession.status === "verified" || activeSession.otp_verified_at)
     );
 
-    // 5. Evaluate Anti-Fake Security Mode on server
     const evalResult = evaluateOrderSecurity({
       securityMode,
       autoApproveAfterVerified,
@@ -355,7 +349,6 @@ export async function POST(request: Request) {
         .eq("id", activeSession.id);
     }
 
-    // 6. Compute next sequential order_number for this restaurant
     const { data: latestOrder } = await admin
       .from("orders")
       .select("order_number")
@@ -369,12 +362,13 @@ export async function POST(request: Request) {
       : 100;
     const nextOrderNumber = lastNum + 1;
 
-    // 7. Insert Order + Order Items
+    // Populate BOTH table_session_id (Phase 1 NOT NULL FK) & session_id
     const { data: createdOrder, error: orderErr } = await admin
       .from("orders")
       .insert({
         restaurant_id: restaurant.id,
         table_id: table.id,
+        table_session_id: activeSession.id,
         session_id: activeSession.id,
         order_number: nextOrderNumber,
         status: evalResult.orderStatus,
@@ -414,7 +408,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Best-effort audit log
     try {
       await admin.from("audit_logs").insert({
         restaurant_id: restaurant.id,
@@ -436,7 +429,7 @@ export async function POST(request: Request) {
         ip_address: clientIp,
       });
     } catch {
-      // non-blocking audit
+      // non-blocking
     }
 
     return NextResponse.json(

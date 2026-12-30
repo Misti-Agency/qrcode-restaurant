@@ -99,7 +99,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // OTP Matched! Mark session verified and promote pending_otp orders
     const { data: settings } = await admin
       .from("restaurant_settings")
       .select("auto_approve_after_verified")
@@ -124,7 +123,7 @@ export async function POST(request: Request) {
         .from("orders")
         .update({ status: nextOrderStatus })
         .eq("restaurant_id", restaurant.id)
-        .eq("session_id", session.id)
+        .eq("table_session_id", session.id)
         .eq("status", "pending_otp"),
     ]);
 

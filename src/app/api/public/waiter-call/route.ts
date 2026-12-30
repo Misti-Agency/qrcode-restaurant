@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders } from "@/lib/audit";
+import { generateSessionToken } from "@/lib/security/orderSecurity";
 
 const waiterCallSchema = z.object({
   slug: z.string().trim().min(1),
@@ -23,6 +24,7 @@ export async function POST(request: Request) {
 
     const d = parsed.data;
     const admin = createAdminSupabaseClient();
+    const clientIp = getClientIpFromHeaders(request.headers);
 
     const { data: restaurant } = await admin
       .from("restaurants")
@@ -43,7 +45,7 @@ export async function POST(request: Request) {
         .maybeSingle(),
       admin
         .from("restaurant_settings")
-        .select("feature_flags")
+        .select("feature_flags, session_expiry_hours")
         .eq("restaurant_id", restaurant.id)
         .maybeSingle(),
     ]);
@@ -78,16 +80,53 @@ export async function POST(request: Request) {
       );
     }
 
-    let sessionId: string | null = null;
+    const nowIso = new Date().toISOString();
+    let activeSessionId: string | null = null;
+    let activeSessionToken: string | null = d.sessionToken || null;
+
     if (d.sessionToken) {
       const { data: sess } = await admin
         .from("table_sessions")
-        .select("id")
+        .select("id, session_token")
         .eq("restaurant_id", restaurant.id)
         .eq("table_id", table.id)
         .eq("session_token", d.sessionToken)
+        .gt("expires_at", nowIso)
         .maybeSingle();
-      sessionId = sess?.id || null;
+
+      if (sess) {
+        activeSessionId = sess.id;
+        activeSessionToken = sess.session_token;
+      }
+    }
+
+    // Auto-create a table session if customer calls waiter before ordering
+    if (!activeSessionId) {
+      const expiryHours = Number(settings?.session_expiry_hours) || 4;
+      const newToken = generateSessionToken();
+      const { data: createdSess, error: sessErr } = await admin
+        .from("table_sessions")
+        .insert({
+          restaurant_id: restaurant.id,
+          table_id: table.id,
+          session_token: newToken,
+          status: "active",
+          last_ip: clientIp,
+          expires_at: new Date(
+            Date.now() + expiryHours * 60 * 60 * 1000
+          ).toISOString(),
+        })
+        .select("id, session_token")
+        .single();
+
+      if (sessErr || !createdSess) {
+        return NextResponse.json(
+          { error: sessErr?.message || "Could not start table session." },
+          { status: 500 }
+        );
+      }
+      activeSessionId = createdSess.id;
+      activeSessionToken = createdSess.session_token;
     }
 
     const { data: created, error } = await admin
@@ -95,7 +134,8 @@ export async function POST(request: Request) {
       .insert({
         restaurant_id: restaurant.id,
         table_id: table.id,
-        session_id: sessionId,
+        table_session_id: activeSessionId,
+        session_id: activeSessionId,
         reason: d.reason,
         status: "open",
       })
@@ -118,13 +158,16 @@ export async function POST(request: Request) {
         entity_type: "waiter_call",
         entity_id: created.id,
         metadata: { tableNumber: table.table_number, reason: d.reason },
-        ip_address: getClientIpFromHeaders(request.headers),
+        ip_address: clientIp,
       });
     } catch {
       // non-blocking
     }
 
-    return NextResponse.json({ ok: true, id: created.id }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, id: created.id, sessionToken: activeSessionToken },
+      { status: 201 }
+    );
   } catch (err) {
     console.error("Waiter call error:", err);
     return NextResponse.json(

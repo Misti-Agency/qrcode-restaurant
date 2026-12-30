@@ -219,6 +219,9 @@ export function CustomerMenuExperience({
       const savedLang = localStorage.getItem(langStorageKey);
       if (savedLang && WORLD_LANGUAGE_MAP.has(savedLang)) {
         setSelectedLang(savedLang);
+      }
+      const pickedThisVisit = sessionStorage.getItem(langStorageKey + "_picked");
+      if (pickedThisVisit === "1") {
         setShowLangModal(false);
       }
     } catch {
@@ -342,6 +345,7 @@ export function CustomerMenuExperience({
     setLangSearch("");
     try {
       localStorage.setItem(langStorageKey, code);
+      sessionStorage.setItem(langStorageKey + "_picked", "1");
     } catch {
       // ignore
     }
@@ -727,6 +731,14 @@ export function CustomerMenuExperience({
           text: data.error || "Could not call waiter.",
         });
       } else {
+        if (data.sessionToken && !sessionToken) {
+          setSessionToken(data.sessionToken);
+          try {
+            localStorage.setItem(sessionStorageKey, data.sessionToken);
+          } catch {
+            // ignore
+          }
+        }
         setWaiterNotice({ type: "ok", text: tUi("waiterNotified") });
       }
     } catch {

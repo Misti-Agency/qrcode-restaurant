@@ -70,7 +70,7 @@ export async function GET(request: Request) {
       `
       )
       .eq("restaurant_id", restaurant.id)
-      .eq("session_id", session.id)
+      .eq("table_session_id", session.id)
       .order("created_at", { ascending: false });
 
     return NextResponse.json({
