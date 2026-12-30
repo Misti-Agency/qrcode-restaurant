@@ -1,34 +1,36 @@
 import { Suspense } from "react";
 import { requireRestaurantRolePage } from "@/lib/auth/guards";
+import { fetchRestaurantLiveFeed } from "@/lib/ops/liveFeedServer";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
+import { KitchenLiveBoard } from "@/components/ops/KitchenLiveBoard";
 import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
+
+export const dynamic = "force-dynamic";
 
 async function KitchenContent() {
   const auth = await requireRestaurantRolePage(["owner", "kitchen"]);
   const isOwner = auth.membership.roleCode === "owner";
 
+  const initialData = await fetchRestaurantLiveFeed({
+    restaurantId: auth.membership.restaurantId,
+    includeCashierSplit: false,
+  });
+
   return (
-    <div className="min-h-screen bg-slate-950 text-white">
+    <div className="min-h-screen bg-slate-950">
       <DashboardHeader
         title={auth.membership.restaurant.name}
-        subtitle="Kitchen Display Board"
+        subtitle="Live Kitchen Display System (KDS)"
         userName={auth.fullName}
         roleBadge={auth.membership.roleCode.toUpperCase()}
         accentColor={auth.membership.restaurant.primaryColor}
-        navItems={isOwner ? OWNER_NAV_ITEMS : []}
+        navItems={
+          isOwner
+            ? OWNER_NAV_ITEMS
+            : [{ label: "Kitchen Display", href: "/kitchen" }]
+        }
       />
-      <main className="mx-auto max-w-4xl px-4 py-8">
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-6">
-          <h2 className="text-2xl font-bold text-white">
-            Kitchen Board Ready (Protected)
-          </h2>
-          <p className="mt-2 text-base text-slate-300">
-            Large-text approved orders, Preparing/Ready buttons, and delay timers
-            will go live here in Phase 7. Kitchen accounts have zero access to
-            sales charts, bills, or settings.
-          </p>
-        </div>
-      </main>
+      <KitchenLiveBoard initialData={initialData} />
     </div>
   );
 }
@@ -37,8 +39,8 @@ export default function KitchenPage() {
   return (
     <Suspense
       fallback={
-        <div className="p-8 text-center text-sm text-slate-400">
-          Loading Kitchen display...
+        <div className="min-h-screen bg-slate-950 p-8 text-center text-sm text-slate-400">
+          Loading Kitchen Display Board...
         </div>
       }
     >
