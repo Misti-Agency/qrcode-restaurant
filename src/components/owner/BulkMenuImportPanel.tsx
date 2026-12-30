@@ -8,6 +8,7 @@ import {
   Download,
   FileSpreadsheet,
   Images,
+  RefreshCw,
   Trash2,
   Upload,
   X,
@@ -16,15 +17,25 @@ import type { ParsedExcelDishRow } from "@/lib/menu/excelParser";
 
 interface BulkMenuImportPanelProps {
   currencySymbol: string;
+  existingDishCount: number;
   onClose: () => void;
+}
+
+type SyncAction = "new" | "update" | "unchanged" | "error";
+
+interface PreviewRow extends ParsedExcelDishRow {
+  syncAction: SyncAction;
+  existingDishId: string | null;
 }
 
 interface PreviewResponse {
   sheetName: string;
   totalRows: number;
-  validCount: number;
+  newCount: number;
+  updateCount: number;
+  unchangedCount: number;
   errorCount: number;
-  rows: ParsedExcelDishRow[];
+  rows: PreviewRow[];
 }
 
 interface ImportedDishHint {
@@ -35,6 +46,7 @@ interface ImportedDishHint {
 
 export function BulkMenuImportPanel({
   currencySymbol,
+  existingDishCount,
   onClose,
 }: BulkMenuImportPanelProps) {
   const router = useRouter();
@@ -80,7 +92,9 @@ export function BulkMenuImportPanel({
         setPreview({
           sheetName: data.sheetName,
           totalRows: data.totalRows,
-          validCount: data.validCount,
+          newCount: data.newCount,
+          updateCount: data.updateCount,
+          unchangedCount: data.unchangedCount,
           errorCount: data.errorCount,
           rows: data.rows,
         });
@@ -100,11 +114,16 @@ export function BulkMenuImportPanel({
   const visibleRows = preview
     ? preview.rows.filter((r) => !excludedRows.includes(r.rowNumber))
     : [];
-  const visibleValidCount = visibleRows.filter((r) => r.errors.length === 0).length;
-  const visibleErrorCount = visibleRows.filter((r) => r.errors.length > 0).length;
+  const visibleNewCount = visibleRows.filter((r) => r.syncAction === "new").length;
+  const visibleUpdateCount = visibleRows.filter((r) => r.syncAction === "update").length;
+  const visibleUnchangedCount = visibleRows.filter(
+    (r) => r.syncAction === "unchanged"
+  ).length;
+  const visibleErrorCount = visibleRows.filter((r) => r.syncAction === "error").length;
+  const actionableCount = visibleNewCount + visibleUpdateCount;
 
-  async function handleCommitImport() {
-    if (!selectedFile || visibleValidCount === 0) return;
+  async function handleCommitSync() {
+    if (!selectedFile || actionableCount === 0) return;
     setCommitting(true);
     setNotice(null);
 
@@ -121,19 +140,25 @@ export function BulkMenuImportPanel({
       const data = await res.json();
 
       if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Import failed." });
+        setNotice({ type: "err", text: data.error || "Menu sync failed." });
       } else {
         setImportedHints(data.createdDishes || []);
         setPreview(null);
         setSelectedFile(null);
+        const parts: string[] = [];
+        if (data.insertedCount > 0) parts.push(`${data.insertedCount} new dishes added`);
+        if (data.updatedCount > 0) parts.push(`${data.updatedCount} existing dishes updated`);
+        if (data.unchangedCount > 0) {
+          parts.push(`${data.unchangedCount} unchanged kept safe`);
+        }
         setNotice({
           type: "ok",
-          text: `${data.importedCount} dishes imported successfully! Now optionally upload dish photos in Step 3 below (or add photos anytime from dish cards).`,
+          text: `Menu synced: ${parts.join(", ")}. You can upload dish photos in Step 3 below or anytime from dish cards!`,
         });
         router.refresh();
       }
     } catch {
-      setNotice({ type: "err", text: "Network error during import." });
+      setNotice({ type: "err", text: "Network error during menu sync." });
     } finally {
       setCommitting(false);
     }
@@ -194,11 +219,11 @@ export function BulkMenuImportPanel({
           </div>
           <div>
             <h2 className="text-lg font-bold text-slate-900">
-              Bulk Excel Menu Upload (Add Full Menu in 1 Click)
+              Smart Excel Menu Sync (Worldwide Catalog Included)
             </h2>
             <p className="text-xs text-slate-500">
-              Download our ready-made Excel sheet (with 4 sample dishes), fill your
-              menu, upload &amp; preview, then optionally auto-match dish photos.
+              Includes 160+ worldwide dishes inside the Excel for easy copy-paste.
+              Add new items at the bottom anytime and re-upload — zero duplicates!
             </p>
           </div>
         </div>
@@ -225,47 +250,72 @@ export function BulkMenuImportPanel({
 
       {/* 3-Step Cards */}
       <div className="grid gap-4 md:grid-cols-3">
-        {/* STEP 1: DOWNLOAD TEMPLATE */}
+        {/* STEP 1: DOWNLOAD SMART EXCEL */}
         <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div>
             <span className="rounded-full bg-slate-900 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
               Step 1
             </span>
             <h3 className="mt-2 text-sm font-bold text-slate-900">
-              Download Ready-Made Excel
+              {existingDishCount > 0
+                ? `Download My Menu Excel (${existingDishCount} Saved)`
+                : "Download Ready-Made Excel"}
             </h3>
             <p className="mt-1 text-xs text-slate-600">
-              Includes 4 pre-filled sample dishes (Half &amp; Full, ml, Veg, Taste
-              Tags) + a <strong>How_To_Fill</strong> guide sheet. Replace or add
-              your dishes in <strong>Menu_Items</strong>.
+              {existingDishCount > 0 ? (
+                <>
+                  Comes pre-filled with your <strong>{existingDishCount} saved dishes</strong>{" "}
+                  + a <strong>Worldwide_Dishes_Catalog</strong> tab (160+ dishes to
+                  copy-paste at the bottom).
+                </>
+              ) : (
+                <>
+                  Includes 4 sample dishes + a{" "}
+                  <strong>Worldwide_Dishes_Catalog</strong> tab (160+ dishes sorted
+                  by Category to copy-paste easily).
+                </>
+              )}
             </p>
           </div>
-          <a
-            href="/api/owner/menu/bulk-template"
-            className="mt-4 inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
-          >
-            <Download className="h-4 w-4" />
-            Download Excel Template (.xlsx)
-          </a>
+          <div className="mt-4 space-y-2">
+            <a
+              href="/api/owner/menu/bulk-template"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+            >
+              <Download className="h-4 w-4" />
+              {existingDishCount > 0
+                ? "Download My Menu Excel (.xlsx)"
+                : "Download Excel Template (.xlsx)"}
+            </a>
+            {existingDishCount > 0 && (
+              <a
+                href="/api/owner/menu/bulk-template?mode=sample"
+                className="block text-center text-[11px] font-semibold text-slate-500 hover:text-slate-800 hover:underline"
+              >
+                Or download blank sample template
+              </a>
+            )}
+          </div>
         </div>
 
-        {/* STEP 2: UPLOAD EXCEL */}
+        {/* STEP 2: UPLOAD & SMART SYNC */}
         <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div>
             <span className="rounded-full bg-orange-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
               Step 2
             </span>
             <h3 className="mt-2 text-sm font-bold text-slate-900">
-              Upload Filled Excel &amp; Preview
+              Upload Excel &amp; Smart Sync
             </h3>
             <p className="mt-1 text-xs text-slate-600">
-              Upload your filled <code>.xlsx</code> or <code>.csv</code> file.
-              You will see a full preview and error check before anything is saved.
+              Only <strong>new</strong> or <strong>edited</strong> dishes are
+              synced — existing dishes never duplicate and uploaded photos stay
+              safe!
             </p>
           </div>
           <label className="mt-4 inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-800">
             <Upload className="h-4 w-4" />
-            {loadingPreview ? "Reading Excel..." : "Select Excel File (.xlsx)"}
+            {loadingPreview ? "Checking Excel..." : "Select Excel File (.xlsx)"}
             <input
               type="file"
               accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
@@ -276,7 +326,7 @@ export function BulkMenuImportPanel({
           </label>
         </div>
 
-        {/* STEP 3: BULK MULTI-PHOTO AUTO-MATCH */}
+        {/* STEP 3: BULK PHOTO AUTO-MATCH */}
         <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-slate-50 p-4">
           <div>
             <span className="rounded-full bg-blue-600 px-2.5 py-0.5 text-[10px] font-bold uppercase text-white">
@@ -306,37 +356,49 @@ export function BulkMenuImportPanel({
         </div>
       </div>
 
-      {/* PREVIEW TABLE BEFORE COMMITTING */}
+      {/* PREVIEW TABLE BEFORE SYNCING */}
       {preview && (
         <div className="space-y-3 rounded-xl border border-slate-200 p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-slate-900">
-                Excel Preview ({visibleRows.length} rows from &ldquo;{preview.sheetName}&rdquo;)
+                Smart Sync Preview ({visibleRows.length} rows from &ldquo;{preview.sheetName}&rdquo;)
               </h3>
-              <p className="text-xs text-slate-500">
+              <p className="mt-0.5 flex flex-wrap gap-2 text-xs">
                 <span className="font-semibold text-emerald-700">
-                  {visibleValidCount} Ready to Import
+                  {visibleNewCount} New
+                </span>
+                <span className="text-slate-300">&bull;</span>
+                <span className="font-semibold text-blue-700">
+                  {visibleUpdateCount} Update
+                </span>
+                <span className="text-slate-300">&bull;</span>
+                <span className="font-medium text-slate-500">
+                  {visibleUnchangedCount} Already Saved (skipped)
                 </span>
                 {visibleErrorCount > 0 && (
-                  <span className="ml-2 font-semibold text-red-600">
-                    &bull; {visibleErrorCount} Rows with Errors (will be skipped)
-                  </span>
+                  <>
+                    <span className="text-slate-300">&bull;</span>
+                    <span className="font-semibold text-red-600">
+                      {visibleErrorCount} Errors
+                    </span>
+                  </>
                 )}
-                {" "}— Tap trash icon to remove any sample row you don&apos;t want.
               </p>
             </div>
 
             <button
               type="button"
-              disabled={committing || visibleValidCount === 0}
-              onClick={handleCommitImport}
+              disabled={committing || actionableCount === 0}
+              onClick={handleCommitSync}
               className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
             >
-              <CheckCircle2 className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${committing ? "animate-spin" : ""}`} />
               {committing
-                ? "Importing Dishes..."
-                : `Import ${visibleValidCount} Valid Dishes`}
+                ? "Syncing Menu..."
+                : actionableCount === 0
+                  ? "Menu Already Up to Date"
+                  : `Sync Menu (${visibleNewCount} New, ${visibleUpdateCount} Update)`}
             </button>
           </div>
 
@@ -345,70 +407,84 @@ export function BulkMenuImportPanel({
               <thead className="sticky top-0 bg-slate-100 text-slate-600">
                 <tr>
                   <th className="px-3 py-2">Row</th>
-                  <th className="px-3 py-2">Status</th>
+                  <th className="px-3 py-2">Sync Action</th>
                   <th className="px-3 py-2">Category</th>
                   <th className="px-3 py-2">Dish Name</th>
                   <th className="px-3 py-2">Type</th>
                   <th className="px-3 py-2">Quantity &amp; Price</th>
                   <th className="px-3 py-2">Tags</th>
-                  <th className="px-3 py-2">Photo Hint</th>
                   <th className="px-2 py-2"></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
-                {visibleRows.map((row) => {
-                  const hasErr = row.errors.length > 0;
-                  return (
-                    <tr key={row.rowNumber} className={hasErr ? "bg-red-50/70" : ""}>
-                      <td className="px-3 py-2 font-mono text-slate-500">
-                        #{row.rowNumber}
-                      </td>
-                      <td className="px-3 py-2">
-                        {hasErr ? (
-                          <span className="inline-flex items-center gap-1 font-semibold text-red-700">
-                            <AlertCircle className="h-3.5 w-3.5 shrink-0" />
-                            {row.errors.join(" ")}
-                          </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
-                            <CheckCircle2 className="h-3.5 w-3.5 shrink-0" />
-                            Ready
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-2 font-medium text-slate-800">
-                        {row.category || "-"}
-                      </td>
-                      <td className="px-3 py-2 font-bold text-slate-900">
-                        {row.dishName || "-"}
-                      </td>
-                      <td className="px-3 py-2 uppercase text-slate-600">
-                        {row.dietaryType.replace("_", "-")}
-                      </td>
-                      <td className="px-3 py-2 font-semibold text-orange-700">
-                        {row.variants
-                          .map((v) => `${v.name}: ${currencySymbol}${v.price}`)
-                          .join(" | ") || "-"}
-                      </td>
-                      <td className="px-3 py-2 text-slate-600">
-                        {row.tasteTags.join(", ") || "-"}
-                      </td>
-                      <td className="px-3 py-2 font-mono text-[11px] text-slate-500">
-                        {row.photoFileName || (row.imageUrl ? "URL" : "-")}
-                      </td>
-                      <td className="px-2 py-2 text-right">
-                        <button
-                          type="button"
-                          title="Remove row from import"
-                          onClick={() => removePreviewRow(row.rowNumber)}
-                          className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
+                {visibleRows.map((row) => (
+                  <tr
+                    key={row.rowNumber}
+                    className={
+                      row.syncAction === "error"
+                        ? "bg-red-50/70"
+                        : row.syncAction === "unchanged"
+                          ? "bg-slate-50/60 opacity-75"
+                          : ""
+                    }
+                  >
+                    <td className="px-3 py-2 font-mono text-slate-500">
+                      #{row.rowNumber}
+                    </td>
+                    <td className="px-3 py-2">
+                      {row.syncAction === "error" && (
+                        <span className="inline-flex items-center gap-1 font-semibold text-red-700">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                          {row.errors.join(" ")}
+                        </span>
+                      )}
+                      {row.syncAction === "new" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+                          <CheckCircle2 className="h-3 w-3" />
+                          New Dish
+                        </span>
+                      )}
+                      {row.syncAction === "update" && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-blue-100 px-2 py-0.5 text-[11px] font-bold text-blue-800">
+                          <RefreshCw className="h-3 w-3" />
+                          Will Update
+                        </span>
+                      )}
+                      {row.syncAction === "unchanged" && (
+                        <span className="inline-flex items-center rounded-full bg-slate-200 px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                          Already Saved
+                        </span>
+                      )}
+                    </td>
+                    <td className="px-3 py-2 font-medium text-slate-800">
+                      {row.category || "-"}
+                    </td>
+                    <td className="px-3 py-2 font-bold text-slate-900">
+                      {row.dishName || "-"}
+                    </td>
+                    <td className="px-3 py-2 uppercase text-slate-600">
+                      {row.dietaryType.replace("_", "-")}
+                    </td>
+                    <td className="px-3 py-2 font-semibold text-orange-700">
+                      {row.variants
+                        .map((v) => `${v.name}: ${currencySymbol}${v.price}`)
+                        .join(" | ") || "-"}
+                    </td>
+                    <td className="px-3 py-2 text-slate-600">
+                      {row.tasteTags.join(", ") || "-"}
+                    </td>
+                    <td className="px-2 py-2 text-right">
+                      <button
+                        type="button"
+                        title="Remove row from sync"
+                        onClick={() => removePreviewRow(row.rowNumber)}
+                        className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

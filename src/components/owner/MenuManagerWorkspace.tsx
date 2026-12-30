@@ -762,6 +762,7 @@ export function MenuManagerWorkspace({
       {showBulkImport && (
         <BulkMenuImportPanel
           currencySymbol={currencySymbol}
+          existingDishCount={dishes.length}
           onClose={() => setShowBulkImport(false)}
         />
       )}
