@@ -5,23 +5,30 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
+  BarChart3,
   Building2,
   Coins,
   CreditCard,
   Database,
   Download,
+  FileText,
   Globe2,
+  HardDrive,
   History,
   Languages,
   Layers,
   LayoutDashboard,
   LifeBuoy,
   Link2,
+  Lock,
   LogOut,
   Menu,
   PlusCircle,
   Receipt,
+  Server,
+  Shield,
   ShieldCheck,
+  TrendingUp,
   X,
 } from "lucide-react";
 
@@ -54,6 +61,7 @@ const NAV_SECTIONS = [
       { label: "Subscriptions & Invoices", href: "/admin/subscriptions", icon: Layers, exact: false },
       { label: "Dual Payment Gateways", href: "/admin/gateways", icon: CreditCard, exact: false },
       { label: "Tax & Invoice Center", href: "/admin/tax-invoices", icon: Receipt, exact: false },
+      { label: "Global Analytics", href: "/admin/analytics", icon: BarChart3, exact: false },
     ],
   },
   {
@@ -65,11 +73,22 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: "PLATFORM MANAGEMENT",
+    title: "PLATFORM & GROWTH",
     items: [
       { label: "Support CRM & Read-Only View", href: "/admin/support", icon: LifeBuoy, exact: false },
       { label: "Domains & White-Label", href: "/admin/domains", icon: Link2, exact: false },
-      { label: "System & Activity Feed", href: "/admin#activities", icon: Activity, exact: false },
+      { label: "Growth, Leads & Referrals", href: "/admin/growth", icon: TrendingUp, exact: false },
+    ],
+  },
+  {
+    title: "SECURITY & SYSTEM",
+    items: [
+      { label: "Admin Users & 8-Role RBAC", href: "/admin/users-roles", icon: Shield, exact: false },
+      { label: "Security Center", href: "/admin/security", icon: Lock, exact: false },
+      { label: "Audit Logs", href: "/admin/audit-logs", icon: FileText, exact: false },
+      { label: "Backups & Retention", href: "/admin/backups", icon: HardDrive, exact: false },
+      { label: "System Health & Dev", href: "/admin/system-health", icon: Server, exact: false },
+      { label: "Activity Monitor", href: "/admin#activities", icon: Activity, exact: false },
     ],
   },
 ];
@@ -128,13 +147,13 @@ export function AdminEnterpriseShell({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+      <nav className="flex-1 space-y-4 overflow-y-auto px-3 py-4">
         {NAV_SECTIONS.map((sec) => (
           <div key={sec.title}>
             <p className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500">
               {sec.title}
             </p>
-            <div className="mt-1.5 space-y-1">
+            <div className="mt-1 space-y-0.5">
               {sec.items.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href, item.exact);
@@ -164,12 +183,12 @@ export function AdminEnterpriseShell({
       </nav>
 
       <div className="border-t border-slate-800 p-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
+        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
           <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400">
             Enterprise Rollout
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-slate-300">
-            Phase 4 Active &bull; Tax, Domains &amp; CRM
+            Phase 5 Active &bull; RBAC, Security &amp; Health
           </p>
         </div>
 
