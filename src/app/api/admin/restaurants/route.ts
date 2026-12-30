@@ -75,7 +75,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Check permanent reserved_usernames table
     const { data: reservedUsername } = await admin
       .from("reserved_usernames")
       .select("username")
@@ -133,23 +132,49 @@ export async function POST(request: Request) {
 
     if (restError || !restaurant) {
       await admin.auth.admin.deleteUser(ownerId);
+      await admin
+        .from("reserved_usernames")
+        .delete()
+        .eq("first_user_id", ownerId)
+        .eq("status", "active");
       return NextResponse.json(
         { error: restError?.message || "Failed to create restaurant." },
         { status: 500 }
       );
     }
 
-    const { error: profileErr } = await admin.from("profiles").upsert({
-      id: ownerId,
-      full_name: input.ownerFullName,
-      email: authEmail,
-      username: input.ownerUsername,
-      is_super_admin: false,
-    });
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", ownerId)
+      .maybeSingle();
+
+    const { error: profileErr } = existingProfile
+      ? await admin
+          .from("profiles")
+          .update({
+            full_name: input.ownerFullName,
+            email: authEmail,
+            username: input.ownerUsername,
+            is_super_admin: false,
+          })
+          .eq("id", ownerId)
+      : await admin.from("profiles").insert({
+          id: ownerId,
+          full_name: input.ownerFullName,
+          email: authEmail,
+          username: input.ownerUsername,
+          is_super_admin: false,
+        });
 
     if (profileErr) {
       await admin.from("restaurants").delete().eq("id", restaurant.id);
       await admin.auth.admin.deleteUser(ownerId);
+      await admin
+        .from("reserved_usernames")
+        .delete()
+        .eq("first_user_id", ownerId)
+        .eq("status", "active");
       return NextResponse.json(
         {
           error: `Username "${input.ownerUsername}" is already used or reserved. Try another.`,
@@ -175,6 +200,11 @@ export async function POST(request: Request) {
     if (memberError) {
       await admin.from("restaurants").delete().eq("id", restaurant.id);
       await admin.auth.admin.deleteUser(ownerId);
+      await admin
+        .from("reserved_usernames")
+        .delete()
+        .eq("first_user_id", ownerId)
+        .eq("status", "active");
       return NextResponse.json(
         { error: "Failed to link owner to restaurant." },
         { status: 500 }

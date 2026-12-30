@@ -62,7 +62,7 @@ export async function POST(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
-    // Check permanent reserved_usernames table (includes active, changed & deleted usernames)
+    // Check permanent reserved_usernames table (active, changed & deleted)
     const { data: reserved } = await admin
       .from("reserved_usernames")
       .select("username, status")
@@ -104,16 +104,38 @@ export async function POST(request: Request) {
 
     const userId = createdUser.user.id;
 
-    const { error: profileErr } = await admin.from("profiles").upsert({
-      id: userId,
-      full_name: input.fullName,
-      email: internalEmail,
-      username: input.username,
-      is_super_admin: false,
-    });
+    // Update profile created by auth trigger (or insert if trigger didn't create it)
+    const { data: existingProfile } = await admin
+      .from("profiles")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+
+    const { error: profileErr } = existingProfile
+      ? await admin
+          .from("profiles")
+          .update({
+            full_name: input.fullName,
+            email: internalEmail,
+            username: input.username,
+            is_super_admin: false,
+          })
+          .eq("id", userId)
+      : await admin.from("profiles").insert({
+          id: userId,
+          full_name: input.fullName,
+          email: internalEmail,
+          username: input.username,
+          is_super_admin: false,
+        });
 
     if (profileErr) {
       await admin.auth.admin.deleteUser(userId);
+      await admin
+        .from("reserved_usernames")
+        .delete()
+        .eq("first_user_id", userId)
+        .eq("status", "active");
       return NextResponse.json(
         {
           error: `Username "${input.username}" is already used or reserved. Please try another (e.g., ${input.username}1).`,
@@ -137,6 +159,11 @@ export async function POST(request: Request) {
 
     if (memberErr) {
       await admin.auth.admin.deleteUser(userId);
+      await admin
+        .from("reserved_usernames")
+        .delete()
+        .eq("first_user_id", userId)
+        .eq("status", "active");
       return NextResponse.json(
         { error: "Failed to assign staff role." },
         { status: 500 }
@@ -243,7 +270,6 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // 1. Update Auth user (password, synthetic email if username changed, metadata)
     const authUpdates: {
       email?: string;
       email_confirm?: boolean;
@@ -285,7 +311,6 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // 2. Update profile (DB trigger permanently locks old username as 'changed' & reserves new)
     if (input.fullName || usernameChanged) {
       const { error: profErr } = await admin
         .from("profiles")
@@ -311,7 +336,6 @@ export async function PATCH(request: Request) {
       }
     }
 
-    // 3. Update restaurant_members (role / active status)
     const memberPayload: Record<string, unknown> = {};
     if (typeof input.isActive === "boolean") {
       memberPayload.is_active = input.isActive;
@@ -406,7 +430,6 @@ export async function DELETE(request: Request) {
       .eq("id", existing.user_id)
       .maybeSingle();
 
-    // 1. Soft-delete membership (preserves order/bill/audit records for Super Admin & GST)
     const { error: delErr } = await admin
       .from("restaurant_members")
       .update({
@@ -420,12 +443,10 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: delErr.message }, { status: 500 });
     }
 
-    // 2. Permanently ban login in Supabase Auth (cannot sign in ever again)
     await admin.auth.admin.updateUserById(existing.user_id, {
       ban_duration: "876000h",
     });
 
-    // 3. Mark username permanently locked as 'deleted' so nobody can ever reuse it
     if (prof?.username) {
       await admin
         .from("reserved_usernames")
