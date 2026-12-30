@@ -3,6 +3,14 @@ import { redirect } from "next/navigation";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import type { AppRole } from "@/types/database";
 
+export type RestaurantStatus =
+  | "active"
+  | "trial"
+  | "inactive"
+  | "suspended"
+  | "closed"
+  | "pending_approval";
+
 export interface AuthMembership {
   id: string;
   restaurantId: string;
@@ -12,7 +20,7 @@ export interface AuthMembership {
     id: string;
     name: string;
     slug: string;
-    status: "active" | "trial" | "inactive" | "suspended" | "closed" | "pending_approval";
+    status: RestaurantStatus;
     primaryColor: string;
   };
 }
@@ -28,7 +36,7 @@ export interface AuthContext {
 export function getRoleHomePath(auth: AuthContext): string {
   if (auth.isSuperAdmin) return "/admin";
   if (!auth.membership) return "/login?error=no_role";
-  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
+  if (!["active", "trial"].includes(auth.membership.restaurant.status)) {
     return "/login?error=suspended";
   }
 
@@ -102,7 +110,7 @@ export async function getCurrentAuthContext(): Promise<AuthContext | null> {
             id: rawRestaurant.id,
             name: rawRestaurant.name,
             slug: rawRestaurant.slug,
-            status: rawRestaurant.status as "active" | "trial" | "inactive" | "suspended" | "closed" | "pending_approval",
+            status: rawRestaurant.status as RestaurantStatus,
             primaryColor: rawRestaurant.primary_color,
           },
         }
@@ -135,7 +143,7 @@ export async function requireRestaurantRolePage(
     redirect("/login?error=no_role");
   }
 
-  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
+  if (!["active", "trial"].includes(auth.membership.restaurant.status)) {
     redirect("/login?error=suspended");
   }
 
@@ -175,11 +183,11 @@ export async function requireRestaurantRoleApi(
   if (!auth.membership) {
     return { ok: false, status: 403, error: "No active restaurant membership." };
   }
-  if (auth.!["active", "trial"].includes(membership.restaurant.status)) {
+  if (!["active", "trial"].includes(auth.membership.restaurant.status)) {
     return {
       ok: false,
       status: 403,
-      error: "This restaurant account is currently suspended.",
+      error: "This restaurant account is currently inactive or suspended.",
     };
   }
   if (!allowedRoles.includes(auth.membership.roleCode)) {
