@@ -151,6 +151,7 @@ export function CustomerMenuExperience({
     Record<string, Record<string, string>>
   >({});
   const inFlightLangRef = useRef<string | null>(null);
+  const checkoutKeyRef = useRef<string | null>(null);
 
   // Filters
   const [searchQuery, setSearchQuery] = useState("");
@@ -229,8 +230,9 @@ export function CustomerMenuExperience({
     }
   }, [cartStorageKey, sessionStorageKey, langStorageKey]);
 
-  // Persist cart
+  // Persist cart & reset checkout idempotency key when cart changes
   useEffect(() => {
+    checkoutKeyRef.current = null;
     try {
       localStorage.setItem(cartStorageKey, JSON.stringify(cart));
     } catch {
@@ -615,6 +617,10 @@ export function CustomerMenuExperience({
         coords = await getBrowserLocationQuick();
       }
 
+      if (!checkoutKeyRef.current && typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        checkoutKeyRef.current = crypto.randomUUID();
+      }
+
       const res = await fetch("/api/public/orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -623,6 +629,7 @@ export function CustomerMenuExperience({
           qrToken: table.qrToken,
           sessionToken,
           deviceId,
+          idempotencyKey: checkoutKeyRef.current,
           customerNotes: orderNote.trim(),
           customerLat: coords?.lat ?? null,
           customerLng: coords?.lng ?? null,
@@ -651,6 +658,7 @@ export function CustomerMenuExperience({
         }
       }
 
+      checkoutKeyRef.current = null;
       setCart([]);
       setOrderNote("");
       setShowCartDrawer(false);

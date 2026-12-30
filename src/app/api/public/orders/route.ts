@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import crypto from "node:crypto";
 import { z } from "zod";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders } from "@/lib/audit";
@@ -22,6 +23,7 @@ const createPublicOrderSchema = z.object({
   qrToken: z.string().trim().min(6).max(120),
   sessionToken: z.string().trim().max(120).optional().nullable(),
   deviceId: z.string().trim().max(120).optional().nullable(),
+  idempotencyKey: z.string().uuid().optional().nullable(),
   customerNotes: z.string().trim().max(300).optional().default(""),
   customerLat: z.number().min(-90).max(90).nullable().optional(),
   customerLng: z.number().min(-180).max(180).nullable().optional(),
@@ -40,6 +42,7 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const idempotencyKey = d.idempotencyKey || crypto.randomUUID();
     const admin = createAdminSupabaseClient();
     const clientIp = getClientIpFromHeaders(request.headers);
 
@@ -54,6 +57,49 @@ export async function POST(request: Request) {
         { error: "This restaurant is not accepting QR orders right now." },
         { status: 403 }
       );
+    }
+
+    // Idempotency guard: if customer double-tapped on slow network, return existing order
+    if (d.idempotencyKey) {
+      const { data: dupOrder } = await admin
+        .from("orders")
+        .select("id, order_number, status, subtotal, created_at, table_session_id")
+        .eq("restaurant_id", restaurant.id)
+        .eq("idempotency_key", idempotencyKey)
+        .maybeSingle();
+
+      if (dupOrder) {
+        let existingTok = d.sessionToken || null;
+        if (!existingTok && dupOrder.table_session_id) {
+          const { data: s } = await admin
+            .from("table_sessions")
+            .select("session_token")
+            .eq("id", dupOrder.table_session_id)
+            .maybeSingle();
+          existingTok = s?.session_token || null;
+        }
+        return NextResponse.json({
+          ok: true,
+          deduplicated: true,
+          sessionToken: existingTok,
+          requiresOtp: dupOrder.status === "pending_otp",
+          customerMessageKey:
+            dupOrder.status === "approved"
+              ? "sentToKitchen"
+              : dupOrder.status === "needs_check"
+                ? "needsCheck"
+                : dupOrder.status === "pending_otp"
+                  ? "otpRequired"
+                  : "sentToCashier",
+          order: {
+            id: dupOrder.id,
+            order_number: dupOrder.order_number,
+            status: dupOrder.status,
+            subtotal: dupOrder.subtotal,
+            created_at: dupOrder.created_at,
+          },
+        });
+      }
     }
 
     const { data: table } = await admin
@@ -362,7 +408,6 @@ export async function POST(request: Request) {
       : 100;
     const nextOrderNumber = lastNum + 1;
 
-    // Populate BOTH table_session_id (Phase 1 NOT NULL FK) & session_id
     const { data: createdOrder, error: orderErr } = await admin
       .from("orders")
       .insert({
@@ -370,6 +415,7 @@ export async function POST(request: Request) {
         table_id: table.id,
         table_session_id: activeSession.id,
         session_id: activeSession.id,
+        idempotency_key: idempotencyKey,
         order_number: nextOrderNumber,
         status: evalResult.orderStatus,
         subtotal,
