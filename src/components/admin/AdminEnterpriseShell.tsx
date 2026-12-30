@@ -12,11 +12,15 @@ import {
   Download,
   Globe2,
   History,
+  Languages,
   Layers,
   LayoutDashboard,
+  LifeBuoy,
+  Link2,
   LogOut,
   Menu,
   PlusCircle,
+  Receipt,
   ShieldCheck,
   X,
 } from "lucide-react";
@@ -40,6 +44,7 @@ const NAV_SECTIONS = [
     title: "GLOBAL CONFIGURATION",
     items: [
       { label: "Countries, Currencies & Rates", href: "/admin/countries-currencies", icon: Coins, exact: false },
+      { label: "Languages, Timezones & Branches", href: "/admin/languages-timezones", icon: Languages, exact: false },
       { label: "Per-Cafe Locales & Keys", href: "/admin/locales", icon: Globe2, exact: false },
     ],
   },
@@ -48,6 +53,7 @@ const NAV_SECTIONS = [
     items: [
       { label: "Subscriptions & Invoices", href: "/admin/subscriptions", icon: Layers, exact: false },
       { label: "Dual Payment Gateways", href: "/admin/gateways", icon: CreditCard, exact: false },
+      { label: "Tax & Invoice Center", href: "/admin/tax-invoices", icon: Receipt, exact: false },
     ],
   },
   {
@@ -59,8 +65,10 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: "LIVE PLATFORM MONITOR",
+    title: "PLATFORM MANAGEMENT",
     items: [
+      { label: "Support CRM & Read-Only View", href: "/admin/support", icon: LifeBuoy, exact: false },
+      { label: "Domains & White-Label", href: "/admin/domains", icon: Link2, exact: false },
       { label: "System & Activity Feed", href: "/admin#activities", icon: Activity, exact: false },
     ],
   },
@@ -161,7 +169,7 @@ export function AdminEnterpriseShell({
             Enterprise Rollout
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-slate-300">
-            Phase 3 Active &bull; Global SaaS Billing
+            Phase 4 Active &bull; Tax, Domains &amp; CRM
           </p>
         </div>
 
