@@ -10,12 +10,16 @@ import {
   ExternalLink,
   FileDown,
   Globe,
+  ImagePlus,
   Layers,
+  Lock,
+  Palette,
   Pencil,
   Plus,
   QrCode,
   RefreshCw,
   Save,
+  Sparkles,
   Trash2,
   Users,
   X,
@@ -24,8 +28,13 @@ import {
   buildTableQrUrl,
   downloadAllTablesQrPdf,
   downloadSingleTableQrPng,
-  generateQrDataUrl,
+  generateBrandedQrDataUrl,
 } from "@/lib/qr/pdfGenerator";
+import {
+  QR_TEMPLATES,
+  type QrCenterMode,
+  type QrDesignConfig,
+} from "@/types/qrDesign";
 import { COMMON_TABLE_ZONES, type RestaurantTableItem } from "@/types/tables";
 
 interface TablesQrWorkspaceProps {
@@ -33,6 +42,7 @@ interface TablesQrWorkspaceProps {
   restaurantSlug: string;
   primaryColor: string;
   tables: RestaurantTableItem[];
+  initialQrDesign: QrDesignConfig;
 }
 
 export function TablesQrWorkspace({
@@ -40,19 +50,24 @@ export function TablesQrWorkspace({
   restaurantSlug,
   primaryColor,
   tables,
+  initialQrDesign,
 }: TablesQrWorkspaceProps) {
   const router = useRouter();
   const [notice, setNotice] = useState<{ type: "ok" | "err"; text: string } | null>(null);
 
-  // Auto-detect live app URL (works in Codespaces & production domains automatically)
   const [qrBaseUrl, setQrBaseUrl] = useState("");
   const [showDomainInput, setShowDomainInput] = useState(false);
+
+  // Custom QR Design & Template state (applies automatically to Table 1, 2, 3... & future tables)
+  const [qrDesign, setQrDesign] = useState<QrDesignConfig>(initialQrDesign);
+  const [savingDesign, setSavingDesign] = useState(false);
+  const [uploadingLogo, setUploadingLogo] = useState(false);
 
   // Generated QR preview map: tableId -> dataURL
   const [qrPreviews, setQrPreviews] = useState<Record<string, string>>({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  // Add Table Form (Bulk vs Single)
+  // Add Table Form
   const [addMode, setAddMode] = useState<"bulk" | "single">("bulk");
   const [bulkPrefix, setBulkPrefix] = useState("");
   const [bulkFrom, setBulkFrom] = useState("1");
@@ -66,12 +81,10 @@ export function TablesQrWorkspace({
   const [singleCapacity, setSingleCapacity] = useState("4");
   const [creating, setCreating] = useState(false);
 
-  // Filters & PDF options
   const [zoneFilter, setZoneFilter] = useState("all");
   const [pdfLayout, setPdfLayout] = useState<"4_per_page" | "6_per_page">("4_per_page");
   const [exportingPdf, setExportingPdf] = useState(false);
 
-  // Per-table action states
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editNumber, setEditNumber] = useState("");
@@ -85,7 +98,7 @@ export function TablesQrWorkspace({
     }
   }, []);
 
-  // Generate crisp QR data URLs whenever tables or base URL changes
+  // Re-render branded QR previews live whenever tables, design, or domain changes
   useEffect(() => {
     if (!qrBaseUrl || tables.length === 0) return;
     let cancelled = false;
@@ -94,7 +107,13 @@ export function TablesQrWorkspace({
       const entries = await Promise.all(
         tables.map(async (t) => {
           const url = buildTableQrUrl(qrBaseUrl, restaurantSlug, t.qr_token);
-          const dataUrl = await generateQrDataUrl(url, 280);
+          const dataUrl = await generateBrandedQrDataUrl({
+            url,
+            design: qrDesign,
+            restaurantName,
+            primaryColor,
+            width: 300,
+          });
           return [t.id, dataUrl] as const;
         })
       );
@@ -107,7 +126,7 @@ export function TablesQrWorkspace({
     return () => {
       cancelled = true;
     };
-  }, [tables, qrBaseUrl, restaurantSlug]);
+  }, [tables, qrBaseUrl, restaurantSlug, qrDesign, restaurantName, primaryColor]);
 
   const zones = useMemo(() => {
     const set = new Set<string>();
@@ -124,6 +143,69 @@ export function TablesQrWorkspace({
 
   const activeTablesCount = tables.filter((t) => t.is_active).length;
   const activeFilteredTables = filteredTables.filter((t) => t.is_active);
+
+  async function handleLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      setNotice({ type: "err", text: "Logo must be smaller than 2 MB." });
+      return;
+    }
+
+    setUploadingLogo(true);
+    setNotice(null);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch("/api/owner/tables/qr-design", {
+        method: "POST",
+        body: formData,
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Logo upload failed." });
+      } else {
+        setQrDesign((prev) => ({
+          ...prev,
+          centerMode: "logo",
+          logoUrl: data.url,
+        }));
+        setNotice({
+          type: "ok",
+          text: 'Logo uploaded into QR center! Tap "Save QR Design" to lock it for all tables.',
+        });
+      }
+    } catch {
+      setNotice({ type: "err", text: "Network error while uploading logo." });
+    } finally {
+      setUploadingLogo(false);
+      e.target.value = "";
+    }
+  }
+
+  async function handleSaveQrDesign() {
+    setSavingDesign(true);
+    setNotice(null);
+    try {
+      const res = await fetch("/api/owner/tables/qr-design", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(qrDesign),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setNotice({ type: "err", text: data.error || "Could not save QR design." });
+      } else {
+        setNotice({
+          type: "ok",
+          text: "Custom QR design saved! All current & future tables will automatically use this exact style.",
+        });
+        router.refresh();
+      }
+    } finally {
+      setSavingDesign(false);
+    }
+  }
 
   async function handleBulkCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -148,14 +230,12 @@ export function TablesQrWorkspace({
       } else {
         setNotice({
           type: "ok",
-          text: `${data.createdCount} tables created with secure QR codes!${
+          text: `${data.createdCount} tables created with your custom branded QR design!${
             data.skippedCount > 0 ? ` (${data.skippedCount} already existed)` : ""
           }`,
         });
         router.refresh();
       }
-    } catch {
-      setNotice({ type: "err", text: "Network error while creating tables." });
     } finally {
       setCreating(false);
     }
@@ -183,14 +263,12 @@ export function TablesQrWorkspace({
       } else {
         setNotice({
           type: "ok",
-          text: `Table "${singleNumber}" created with secure QR code!`,
+          text: `Table "${singleNumber}" created with your custom branded QR design!`,
         });
         setSingleNumber("");
         setSingleDisplayName("");
         router.refresh();
       }
-    } catch {
-      setNotice({ type: "err", text: "Network error while adding table." });
     } finally {
       setCreating(false);
     }
@@ -209,12 +287,7 @@ export function TablesQrWorkspace({
           isActive: !table.is_active,
         }),
       });
-      if (res.ok) {
-        router.refresh();
-      } else {
-        const data = await res.json();
-        setNotice({ type: "err", text: data.error || "Status update failed." });
-      }
+      if (res.ok) router.refresh();
     } finally {
       setBusyId(null);
     }
@@ -222,7 +295,7 @@ export function TablesQrWorkspace({
 
   async function handleRegenerateQr(table: RestaurantTableItem) {
     const ok = window.confirm(
-      `Regenerate QR Code for Table ${table.table_number}?\n\nSecurity Notice: The OLD printed QR code for Table ${table.table_number} will stop working immediately. You will need to print/replace it with the new QR.`
+      `Regenerate QR Code for Table ${table.table_number}?\n\nThe OLD printed QR code will stop working immediately.`
     );
     if (!ok) return;
 
@@ -232,10 +305,7 @@ export function TablesQrWorkspace({
       const res = await fetch("/api/owner/tables", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: table.id,
-          action: "regenerate_qr",
-        }),
+        body: JSON.stringify({ id: table.id, action: "regenerate_qr" }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -243,7 +313,7 @@ export function TablesQrWorkspace({
       } else {
         setNotice({
           type: "ok",
-          text: `Table ${table.table_number} QR regenerated (v${data.qrVersion}). Old QR code is now permanently revoked!`,
+          text: `Table ${table.table_number} QR regenerated (v${data.qrVersion}). Old QR permanently revoked!`,
         });
         router.refresh();
       }
@@ -291,23 +361,15 @@ export function TablesQrWorkspace({
   }
 
   async function handleDeleteTable(table: RestaurantTableItem) {
-    const ok = window.confirm(
-      `Delete Table ${table.table_number}? Its QR code will permanently stop working.`
-    );
-    if (!ok) return;
-
+    if (!window.confirm(`Delete Table ${table.table_number}?`)) return;
     setBusyId(table.id);
-    setNotice(null);
     try {
       const res = await fetch("/api/owner/tables", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id: table.id }),
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setNotice({ type: "err", text: data.error || "Delete failed." });
-      } else {
+      if (res.ok) {
         setNotice({ type: "ok", text: `Table ${table.table_number} deleted.` });
         router.refresh();
       }
@@ -325,13 +387,14 @@ export function TablesQrWorkspace({
         restaurantName,
         restaurantSlug,
         primaryColor,
+        design: qrDesign,
         tables: activeFilteredTables,
         baseUrl: qrBaseUrl,
         layout: pdfLayout,
       });
       setNotice({
         type: "ok",
-        text: `Printable A4 PDF downloaded with ${activeFilteredTables.length} active table QR codes!`,
+        text: `Printable A4 PDF downloaded with ${activeFilteredTables.length} custom branded table QR cards!`,
       });
     } catch {
       setNotice({ type: "err", text: "Failed to generate PDF sheet." });
@@ -365,10 +428,6 @@ export function TablesQrWorkspace({
             <span className="text-slate-500">Disabled: </span>
             <strong className="text-red-600">{tables.length - activeTablesCount}</strong>
           </div>
-          <div>
-            <span className="text-slate-500">Zones: </span>
-            <strong className="text-slate-900">{zones.length}</strong>
-          </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -397,13 +456,15 @@ export function TablesQrWorkspace({
         </div>
       </div>
 
-      {/* QR Domain Info Bar */}
+      {/* Dynamic Menu Guarantee + Domain Bar */}
       <div className="rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Globe className="h-4 w-4 shrink-0 text-blue-600" />
             <span>
-              <strong>QR Link Domain:</strong>{" "}
+              <strong>Dynamic Live QRs:</strong> Add/remove dishes or edit prices
+              anytime — your printed QR codes update automatically (never need to
+              reprint!). Domain:{" "}
               <code className="rounded bg-white/80 px-1.5 py-0.5 font-mono text-[11px]">
                 {qrBaseUrl || "Detecting..."}
               </code>
@@ -451,18 +512,175 @@ export function TablesQrWorkspace({
         </div>
       )}
 
-      {/* ADD TABLES PANEL (1-Click Bulk Range OR Single Custom Table) */}
+      {/* CUSTOM BRANDED QR STUDIO & TEMPLATES */}
+      <section className="space-y-4 rounded-2xl border-2 border-orange-200 bg-white p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <Palette className="h-5 w-5 text-orange-600" />
+            <div>
+              <h2 className="text-base font-bold text-slate-900">
+                Custom QR Card Templates &amp; Center Branding
+              </h2>
+              <p className="text-xs text-slate-500">
+                Customize once — applies automatically to Table 1, Table 2, Table 3
+                &amp; every future table you add.
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={savingDesign}
+            onClick={handleSaveQrDesign}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-4 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-60"
+          >
+            <Save className="h-4 w-4" />
+            {savingDesign ? "Saving Design..." : "Save QR Design"}
+          </button>
+        </div>
+
+        {/* 1. Template Picker */}
+        <div>
+          <p className="text-xs font-bold text-slate-700">1. Choose QR Card Template</p>
+          <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {QR_TEMPLATES.map((tpl) => {
+              const active = qrDesign.template === tpl.id;
+              return (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() =>
+                    setQrDesign((prev) => ({ ...prev, template: tpl.id }))
+                  }
+                  className={`rounded-xl border-2 p-3 text-left transition ${
+                    active
+                      ? "border-orange-600 bg-orange-50/50 ring-2 ring-orange-100"
+                      : "border-slate-200 bg-white hover:border-slate-300"
+                  }`}
+                >
+                  <div className={`h-8 w-full rounded-lg border p-1.5 ${tpl.previewBg}`}>
+                    <div className={`h-2.5 w-1/2 rounded ${tpl.previewAccent}`} />
+                  </div>
+                  <p className="mt-2 text-xs font-bold text-slate-900">{tpl.name}</p>
+                  <p className="mt-0.5 text-[11px] text-slate-500">{tpl.desc}</p>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* 2. QR Center Content: Cafe Name OR Cafe Logo OR Plain */}
+        <div className="grid gap-4 rounded-xl bg-slate-50 p-4 sm:grid-cols-2">
+          <div>
+            <p className="text-xs font-bold text-slate-700">
+              2. Inside QR Center (Cafe Name or Logo)
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {(
+                [
+                  { id: "name", label: "Cafe Name" },
+                  { id: "logo", label: "Cafe Logo" },
+                  { id: "none", label: "Plain QR" },
+                ] as Array<{ id: QrCenterMode; label: string }>
+              ).map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() =>
+                    setQrDesign((prev) => ({ ...prev, centerMode: m.id }))
+                  }
+                  className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                    qrDesign.centerMode === m.id
+                      ? "border-slate-900 bg-slate-900 text-white"
+                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-100"
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
+
+            {qrDesign.centerMode === "name" && (
+              <div className="mt-3">
+                <label className="block text-[11px] font-semibold text-slate-600">
+                  Center Text (defaults to &ldquo;{restaurantName}&rdquo;)
+                </label>
+                <input
+                  type="text"
+                  maxLength={28}
+                  value={qrDesign.centerText}
+                  onChange={(e) =>
+                    setQrDesign((prev) => ({ ...prev, centerText: e.target.value }))
+                  }
+                  placeholder={restaurantName}
+                  className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs"
+                />
+              </div>
+            )}
+
+            {qrDesign.centerMode === "logo" && (
+              <div className="mt-3 flex flex-wrap items-center gap-3">
+                {qrDesign.logoUrl && (
+                  <img
+                    src={qrDesign.logoUrl}
+                    alt="QR Center Logo"
+                    className="h-12 w-12 rounded-xl border border-slate-200 bg-white object-cover"
+                  />
+                )}
+                <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800">
+                  <ImagePlus className="h-4 w-4" />
+                  {uploadingLogo
+                    ? "Uploading..."
+                    : qrDesign.logoUrl
+                      ? "Change Cafe Logo"
+                      : "Upload Cafe Logo"}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    disabled={uploadingLogo}
+                    onChange={handleLogoUpload}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            )}
+          </div>
+
+          {/* Fixed Agency Branding Notice */}
+          <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3.5">
+            <div>
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-700">
+                <Lock className="h-3 w-3" />
+                Fixed Platform Footer
+              </div>
+              <p className="mt-2 text-sm font-extrabold text-slate-900">
+                Powered by Misti Agency
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Automatically printed at the bottom of every table QR card, single
+                PNG download, and printable A4 PDF sheet across all restaurants.
+              </p>
+            </div>
+            <div className="mt-3 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700">
+              <Sparkles className="h-3.5 w-3.5" />
+              High-Scan-Safety QR (Level H) — works on all phone cameras
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* ADD TABLES PANEL */}
       <section className="rounded-2xl border border-slate-200 bg-white p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-3">
           <div className="flex items-center gap-2">
             <QrCode className="h-5 w-5 text-orange-600" />
             <div>
               <h2 className="text-base font-bold text-slate-900">
-                Add Restaurant Tables &amp; Generate Secure QRs
+                Add Restaurant Tables
               </h2>
               <p className="text-xs text-slate-500">
-                Create multiple tables in 1 click (e.g., 1 to 10) or add custom VIP /
-                Rooftop tables.
+                Add Table 2, Table 3, or bulk 1 to 10 — your saved QR template applies
+                automatically.
               </p>
             </div>
           </div>
@@ -503,7 +721,7 @@ export function TablesQrWorkspace({
                 type="text"
                 value={bulkPrefix}
                 onChange={(e) => setBulkPrefix(e.target.value)}
-                placeholder="e.g., T- or leave blank"
+                placeholder="e.g., T- or blank"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -596,7 +814,7 @@ export function TablesQrWorkspace({
                 required
                 value={singleNumber}
                 onChange={(e) => setSingleNumber(e.target.value)}
-                placeholder="e.g., VIP-1, 12, Garden-A"
+                placeholder="e.g., 2, VIP-1, Rooftop-A"
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm"
               />
             </div>
@@ -658,7 +876,7 @@ export function TablesQrWorkspace({
         </datalist>
       </section>
 
-      {/* ZONE FILTER BAR */}
+      {/* ZONE FILTER */}
       {zones.length > 1 && (
         <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3">
           <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
@@ -693,7 +911,7 @@ export function TablesQrWorkspace({
         </div>
       )}
 
-      {/* TABLES & QR CODE CARDS GRID */}
+      {/* TABLES & BRANDED QR CARDS */}
       {tables.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <QrCode className="mx-auto h-10 w-10 text-slate-400" />
@@ -701,8 +919,7 @@ export function TablesQrWorkspace({
             No tables added yet
           </h3>
           <p className="mt-1 text-xs text-slate-500">
-            Use <strong>Quick Bulk Add (1 to 10)</strong> above to create your
-            tables and generate secure QR codes in 1 click.
+            Create your tables above — your custom QR design applies automatically.
           </p>
         </div>
       ) : (
@@ -712,92 +929,130 @@ export function TablesQrWorkspace({
               ? buildTableQrUrl(qrBaseUrl, restaurantSlug, table.qr_token)
               : "";
             const isEditing = editingId === table.id;
+            const isDarkTpl = qrDesign.template === "dark_gold";
+            const isWarmTpl = qrDesign.template === "warm_cafe";
 
             return (
               <div
                 key={table.id}
-                className={`flex flex-col justify-between rounded-2xl border bg-white p-4 shadow-2xs transition ${
+                className={`flex flex-col justify-between overflow-hidden rounded-2xl border bg-white shadow-2xs transition ${
                   table.is_active
                     ? "border-slate-200"
                     : "border-red-200 bg-red-50/35"
                 }`}
               >
-                {/* Header */}
-                <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h3 className="text-lg font-extrabold text-slate-900">
-                        Table {table.table_number}
-                      </h3>
-                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600">
-                        v{table.qr_version}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500">
-                      {table.display_name ? `${table.display_name} • ` : ""}
-                      {table.zone} &bull;{" "}
-                      <span className="inline-flex items-center gap-0.5">
+                {/* Live Template Preview Frame */}
+                <div
+                  className={`p-4 ${
+                    isDarkTpl
+                      ? "bg-slate-900 text-white"
+                      : isWarmTpl
+                        ? "bg-amber-50 text-amber-950"
+                        : "bg-white text-slate-900"
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-lg font-extrabold">
+                          Table {table.table_number}
+                        </h3>
+                        <span
+                          className={`rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                            isDarkTpl
+                              ? "bg-slate-800 text-amber-400"
+                              : "bg-slate-100 text-slate-600"
+                          }`}
+                        >
+                          v{table.qr_version}
+                        </span>
+                      </div>
+                      <p
+                        className={`text-xs ${
+                          isDarkTpl ? "text-slate-300" : "text-slate-500"
+                        }`}
+                      >
+                        {table.display_name ? `${table.display_name} • ` : ""}
+                        {table.zone} &bull;{" "}
                         <Users className="inline h-3 w-3" /> {table.capacity}
-                      </span>
-                    </p>
-                  </div>
+                      </p>
+                    </div>
 
-                  {/* Active ON/OFF Switch */}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={table.is_active}
-                    disabled={busyId === table.id}
-                    onClick={() => handleToggleActive(table)}
-                    title={table.is_active ? "Disable Table QR" : "Enable Table QR"}
-                    className="inline-flex items-center gap-1.5"
-                  >
-                    <span
-                      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
-                        table.is_active ? "bg-emerald-500" : "bg-red-400"
-                      }`}
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={table.is_active}
+                      disabled={busyId === table.id}
+                      onClick={() => handleToggleActive(table)}
+                      className="inline-flex items-center gap-1.5"
                     >
                       <span
-                        className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
-                          table.is_active ? "translate-x-4.5" : "translate-x-1"
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                          table.is_active ? "bg-emerald-500" : "bg-red-400"
                         }`}
-                      />
-                    </span>
-                    <span
-                      className={`text-[11px] font-bold ${
-                        table.is_active ? "text-emerald-700" : "text-red-700"
-                      }`}
-                    >
-                      {table.is_active ? "Active" : "OFF"}
-                    </span>
-                  </button>
-                </div>
-
-                {/* Live QR Code Image */}
-                <div className="my-4 flex flex-col items-center">
-                  <div
-                    className={`rounded-2xl border p-2.5 ${
-                      table.is_active
-                        ? "border-slate-200 bg-white"
-                        : "border-red-200 bg-white opacity-50 grayscale"
-                    }`}
-                  >
-                    {qrPreviews[table.id] ? (
-                      <img
-                        src={qrPreviews[table.id]}
-                        alt={`QR Code for Table ${table.table_number}`}
-                        className="h-44 w-44"
-                      />
-                    ) : (
-                      <div className="flex h-44 w-44 items-center justify-center text-xs text-slate-400">
-                        Generating QR...
-                      </div>
-                    )}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            table.is_active ? "translate-x-4.5" : "translate-x-1"
+                          }`}
+                        />
+                      </span>
+                      <span
+                        className={`text-[11px] font-bold ${
+                          table.is_active
+                            ? isDarkTpl
+                              ? "text-emerald-400"
+                              : "text-emerald-700"
+                            : "text-red-500"
+                        }`}
+                      >
+                        {table.is_active ? "Active" : "OFF"}
+                      </span>
+                    </button>
                   </div>
 
-                  {/* Quick Test / Copy URL row */}
+                  {/* Branded QR Code Preview */}
+                  <div className="my-4 flex flex-col items-center">
+                    <div
+                      className={`rounded-2xl border p-2.5 bg-white ${
+                        table.is_active
+                          ? isDarkTpl
+                            ? "border-amber-500/70"
+                            : "border-slate-200"
+                          : "border-red-300 opacity-50 grayscale"
+                      }`}
+                    >
+                      {qrPreviews[table.id] ? (
+                        <img
+                          src={qrPreviews[table.id]}
+                          alt={`QR Code for Table ${table.table_number}`}
+                          className="h-44 w-44"
+                        />
+                      ) : (
+                        <div className="flex h-44 w-44 items-center justify-center text-xs text-slate-400">
+                          Generating QR...
+                        </div>
+                      )}
+                    </div>
+
+                    <p
+                      className={`mt-2 text-[11px] font-bold tracking-wide ${
+                        isDarkTpl
+                          ? "text-amber-400"
+                          : isWarmTpl
+                            ? "text-amber-900"
+                            : "text-slate-600"
+                      }`}
+                    >
+                      Powered by Misti Agency
+                    </p>
+                  </div>
+                </div>
+
+                {/* Controls Section */}
+                <div className="space-y-3 border-t border-slate-100 bg-white p-4">
                   {qrUrl && (
-                    <div className="mt-2.5 flex items-center gap-2">
+                    <div className="flex items-center justify-center gap-2">
                       <a
                         href={`/r/${restaurantSlug}/t/${table.qr_token}`}
                         target="_blank"
@@ -805,7 +1060,7 @@ export function TablesQrWorkspace({
                         className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
                       >
                         <ExternalLink className="h-3 w-3" />
-                        Test QR Link
+                        Open Customer Menu
                       </a>
                       <button
                         type="button"
@@ -826,117 +1081,116 @@ export function TablesQrWorkspace({
                       </button>
                     </div>
                   )}
-                </div>
 
-                {/* Inline Edit Form */}
-                {isEditing && (
-                  <form
-                    onSubmit={(e) => handleSaveEdit(e, table.id)}
-                    className="mb-3 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
-                  >
-                    <div className="grid grid-cols-2 gap-2">
-                      <input
-                        type="text"
-                        required
-                        value={editNumber}
-                        onChange={(e) => setEditNumber(e.target.value)}
-                        placeholder="Table No."
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                      <input
-                        type="number"
-                        min={1}
-                        max={50}
-                        value={editCapacity}
-                        onChange={(e) => setEditCapacity(e.target.value)}
-                        placeholder="Seats"
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                      <input
-                        type="text"
-                        value={editDisplayName}
-                        onChange={(e) => setEditDisplayName(e.target.value)}
-                        placeholder="Label (optional)"
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                      <input
-                        type="text"
-                        list="common-zones-list"
-                        value={editZone}
-                        onChange={(e) => setEditZone(e.target.value)}
-                        placeholder="Zone"
-                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
-                      />
-                    </div>
-                    <div className="flex gap-1.5">
-                      <button
-                        type="submit"
-                        disabled={busyId === table.id}
-                        className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
-                      >
-                        <Save className="h-3 w-3" />
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingId(null)}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
-                      >
-                        <X className="h-3 w-3" />
-                        Cancel
-                      </button>
-                    </div>
-                  </form>
-                )}
+                  {isEditing && (
+                    <form
+                      onSubmit={(e) => handleSaveEdit(e, table.id)}
+                      className="space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                    >
+                      <div className="grid grid-cols-2 gap-2">
+                        <input
+                          type="text"
+                          required
+                          value={editNumber}
+                          onChange={(e) => setEditNumber(e.target.value)}
+                          placeholder="Table No."
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="number"
+                          min={1}
+                          max={50}
+                          value={editCapacity}
+                          onChange={(e) => setEditCapacity(e.target.value)}
+                          placeholder="Seats"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={editDisplayName}
+                          onChange={(e) => setEditDisplayName(e.target.value)}
+                          placeholder="Label (optional)"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          list="common-zones-list"
+                          value={editZone}
+                          onChange={(e) => setEditZone(e.target.value)}
+                          placeholder="Zone"
+                          className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+                        />
+                      </div>
+                      <div className="flex gap-1.5">
+                        <button
+                          type="submit"
+                          disabled={busyId === table.id}
+                          className="inline-flex items-center gap-1 rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-semibold text-white"
+                        >
+                          <Save className="h-3 w-3" />
+                          Save
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setEditingId(null)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700"
+                        >
+                          <X className="h-3 w-3" />
+                          Cancel
+                        </button>
+                      </div>
+                    </form>
+                  )}
 
-                {/* Action Footer */}
-                <div className="grid grid-cols-2 gap-2 border-t border-slate-100 pt-3">
-                  <button
-                    type="button"
-                    disabled={!qrBaseUrl}
-                    onClick={() =>
-                      downloadSingleTableQrPng({
-                        restaurantName,
-                        restaurantSlug,
-                        primaryColor,
-                        table,
-                        baseUrl: qrBaseUrl,
-                      })
-                    }
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
-                  >
-                    <Download className="h-3.5 w-3.5" />
-                    Download PNG
-                  </button>
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      disabled={!qrBaseUrl}
+                      onClick={() =>
+                        downloadSingleTableQrPng({
+                          restaurantName,
+                          restaurantSlug,
+                          primaryColor,
+                          design: qrDesign,
+                          table,
+                          baseUrl: qrBaseUrl,
+                        })
+                      }
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-orange-600 px-3 py-2 text-xs font-bold text-white hover:bg-orange-700 disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download PNG
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={busyId === table.id}
-                    onClick={() => handleRegenerateQr(table)}
-                    className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-                  >
-                    <RefreshCw className="h-3.5 w-3.5" />
-                    Regenerate QR
-                  </button>
+                    <button
+                      type="button"
+                      disabled={busyId === table.id}
+                      onClick={() => handleRegenerateQr(table)}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-bold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                    >
+                      <RefreshCw className="h-3.5 w-3.5" />
+                      Regenerate QR
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() => (isEditing ? setEditingId(null) : startEdit(table))}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                  >
-                    <Pencil className="h-3.5 w-3.5" />
-                    Edit
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => (isEditing ? setEditingId(null) : startEdit(table))}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      Edit
+                    </button>
 
-                  <button
-                    type="button"
-                    disabled={busyId === table.id}
-                    onClick={() => handleDeleteTable(table)}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    Delete
-                  </button>
+                    <button
+                      type="button"
+                      disabled={busyId === table.id}
+                      onClick={() => handleDeleteTable(table)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-100 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete
+                    </button>
+                  </div>
                 </div>
               </div>
             );

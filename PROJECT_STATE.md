@@ -2,15 +2,13 @@
 
 ## Current Status
 - Completed:
-  - Phase 0: Next.js 16.5.3 (App Router, Turbopack), TypeScript, Tailwind CSS, Supabase clients, multilingual fonts, health check API
-  - Phase 1: 24-table multi-tenant PostgreSQL schema, strict RLS policies, escalation guard fix, `menu-images` Storage bucket, Realtime publication, 9/9 PASS RLS isolation tests
-  - Phase 2 (incl. 2.5 & 2.6): Auth & server-side role guards, globally unique permanently locked usernames (`reserved_usernames`), Owner staff CRUD, Horizontal Nav Header, Super Admin full cafe edit & A-to-Z oversight + CSV exports, live sales charts (Super Admin & Owner only), strict Today-Only Cash/UPI/Card view for Cashier
-  - Phase 3 (incl. 3.5–3.8): Clean English-only Owner Smart Menu Manager (`/owner/menu`), Migrations `0006` + `0007`, Worldwide Catalog, Taste Tags (`Hot`, `Cold`, `Spicy`, `Sweet`, etc.), unified dynamic Quantity & Pricing (`Half`, `Full`, `ml`, `L`, `g`, `kg`, `pcs`, `Custom`), Zomato-style Extras with grams & auto-attach, Customer Cooking Note toggle, sliding Available/Out-of-Stock switch, Smart Excel Menu Sync (live menu export + 160+ Worldwide Dishes copy-paste sheet + no-duplicate upsert + bulk multi-photo auto-match)
-  - Phase 4 (Tables & QR Codes): Migration `0008` (`qr_token`, `qr_version`, `qr_rotated_at`, `zone`, `capacity`, `display_name`, `is_active`), `/owner/tables` manager in Owner Horizontal Header (`OWNER_NAV_ITEMS`), 1-click Bulk Table Creation (1 to N) & Single Custom Table Creation, cryptographically secure QR token generation & instant revocation (`regenerate_qr`), sliding Active/OFF table switch, branded single-table PNG download, printable A4 multi-table PDF sheet (4 standees/page or 6 stickers/page with dashed cut guides), and live QR verification route `/r/[slug]/t/[token]`
-- Next Up: Phase 5 (Customer Multilingual QR Menu, Taste/Category Search, Cart, Variants, Extras, Cooking Notes & Table Session Launch)
+  - Phase 0–3: Foundation, 24-table RLS schema, Auth/Unique Usernames, Super Admin Oversight + Live Sales Charts, All-in-One English Owner Smart Menu Manager with Taste Tags, Unified Quantity/Pricing & Smart Excel Sync
+  - Phase 4 + 4.5 (Custom QR Studio): Migration `0008` + `0009` (`qr_design`, `menu_translation_cache`), `/owner/tables` with 4 selectable QR Templates (`classic`, `dark_gold`, `minimal`, `warm_cafe`), QR Center Branding (Cafe Name badge OR Cafe Logo upload OR Plain QR), fixed non-removable `Powered by Misti Agency` footer on every table card / PNG / A4 PDF, automatic inheritance for all newly added tables, and real-time dynamic menu updates without ever reprinting QRs
+  - Phase 5 (Customer Worldwide Multilingual QR Menu & Cart): Live `/r/[slug]/t/[token]` (`force-dynamic`), searchable 50+ Worldwide Languages picker (`src/lib/i18n/worldLanguages.ts`) backed by DB-cached on-demand translation API (`/api/public/translate-menu`), branded cafe welcome header, taste-tag & dietary search/filtering, dish customization modal (Half/Full/ml/g sizes, Zomato-style Extras, cooking notes), and persistent floating live cart with GST/Service Charge estimate
+- Next Up: Phase 6 (Anti-Fake Order Security Modes — Mode 1 Staff OTP, Mode 2 Smart GPS + WiFi Risk Score, Mode 3 Simple Manual — plus live server-side Order Placement API & Table Session tracking)
 
 ## Key Architectural Decisions
-- QR URLs follow `/r/<restaurant_slug>/t/<qr_token>` using 144-bit `crypto.randomBytes(18).toString("base64url")` tokens stored uniquely on `restaurant_tables.qr_token`.
-- Regenerating a table QR atomically replaces `qr_token` and increments `qr_version`, immediately revoking the old printed sticker.
-- Branded single-table PNGs (Canvas) and A4 multi-table PDF sheets (`jspdf` + `qrcode`) generate cleanly client-side with zero server timeout and auto-detected live domain URL.
+- Every QR code embeds `errorCorrectionLevel: "H"` with center badge/logo strictly bounded to <= 22% area for reliable mobile scanning across Android & iOS cameras.
+- `Powered by Misti Agency` is hardcoded in QR PNG, A4 PDF, and customer footer templates across all tenants.
+- World language translations are cached in `menu_translation_cache` (SHA-256 hash + target_lang) so repeat scans load instantaneously.
 - Delivery Preference: Direct terminal `cat << 'EOF' > ...` commands.

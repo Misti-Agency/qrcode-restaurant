@@ -1,19 +1,30 @@
 import { Suspense } from "react";
-import { AlertTriangle, CheckCircle2, Globe, ShieldAlert, UtensilsCrossed } from "lucide-react";
+import { AlertTriangle, ShieldAlert } from "lucide-react";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+import { CustomerMenuExperience } from "@/components/customer/CustomerMenuExperience";
+import { normalizeQrDesign } from "@/types/qrDesign";
+import type { DietaryType } from "@/types/menu";
+import type {
+  CustomerAddOn,
+  CustomerCategory,
+  CustomerDish,
+  CustomerVariant,
+} from "@/types/customerMenu";
 
-interface TableQrLandingProps {
+export const dynamic = "force-dynamic";
+
+interface TableQrPageProps {
   params: Promise<{ slug: string; token: string }>;
 }
 
-async function TableQrLandingContent({ params }: TableQrLandingProps) {
+async function TableQrMenuContent({ params }: TableQrPageProps) {
   const { slug, token } = await params;
   const admin = createAdminSupabaseClient();
 
   const { data: restaurant } = await admin
     .from("restaurants")
     .select(
-      "id, name, slug, status, primary_color, welcome_message_en, welcome_message_gu, welcome_message_hi"
+      "id, name, slug, phone, address, status, primary_color, secondary_color, welcome_message_en, welcome_message_gu, welcome_message_hi"
     )
     .eq("slug", slug.toLowerCase())
     .maybeSingle();
@@ -43,8 +54,8 @@ async function TableQrLandingContent({ params }: TableQrLandingProps) {
             {restaurant.name}
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            QR ordering is temporarily paused for this restaurant. Please order with
-            our staff directly.
+            QR ordering is temporarily paused for this restaurant. Please order
+            with our staff directly.
           </p>
         </div>
       </main>
@@ -53,7 +64,7 @@ async function TableQrLandingContent({ params }: TableQrLandingProps) {
 
   const { data: table } = await admin
     .from("restaurant_tables")
-    .select("id, table_number, display_name, zone, capacity, is_active, qr_version")
+    .select("id, table_number, display_name, zone, is_active, qr_token")
     .eq("restaurant_id", restaurant.id)
     .eq("qr_token", token)
     .maybeSingle();
@@ -67,8 +78,8 @@ async function TableQrLandingContent({ params }: TableQrLandingProps) {
             Invalid or Expired Table QR Code
           </h1>
           <p className="mt-1.5 text-sm text-slate-600">
-            This QR code has been revoked or replaced for security. Please ask your
-            waiter for the updated table QR.
+            This QR code has been revoked or replaced for security. Please ask
+            your waiter for the updated table QR.
           </p>
         </div>
       </main>
@@ -92,71 +103,148 @@ async function TableQrLandingContent({ params }: TableQrLandingProps) {
     );
   }
 
-  const { count: liveDishesCount } = await admin
-    .from("menu_items")
-    .select("id", { count: "exact", head: true })
-    .eq("restaurant_id", restaurant.id)
-    .eq("is_available", true)
-    .eq("is_active", true);
+  const [settingsRes, categoriesRes, itemsRes, variantsRes, addOnsRes, linksRes] =
+    await Promise.all([
+      admin
+        .from("restaurant_settings")
+        .select(
+          "currency_symbol, gst_enabled, tax_percent, service_charge_percent, default_language, qr_design"
+        )
+        .eq("restaurant_id", restaurant.id)
+        .maybeSingle(),
+      admin
+        .from("menu_categories")
+        .select("id, name_en, name_gu, name_hi")
+        .eq("restaurant_id", restaurant.id)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: true }),
+      admin
+        .from("menu_items")
+        .select(
+          "id, category_id, name_en, name_gu, name_hi, description_en, description_gu, description_hi, taste_tags, base_price, dietary_type, image_url, is_available, allow_addons, allow_instructions"
+        )
+        .eq("restaurant_id", restaurant.id)
+        .eq("is_active", true)
+        .order("sort_order", { ascending: true })
+        .order("created_at", { ascending: false }),
+      admin
+        .from("item_variants")
+        .select("id, menu_item_id, name_en, name_gu, name_hi, price, is_default")
+        .eq("restaurant_id", restaurant.id)
+        .eq("is_available", true)
+        .order("sort_order", { ascending: true }),
+      admin
+        .from("add_ons")
+        .select("id, name_en, name_gu, name_hi, portion_label, price")
+        .eq("restaurant_id", restaurant.id)
+        .eq("is_available", true)
+        .order("created_at", { ascending: true }),
+      admin
+        .from("menu_item_add_ons")
+        .select("menu_item_id, add_on_id")
+        .eq("restaurant_id", restaurant.id),
+    ]);
+
+  const settings = settingsRes.data;
+  const qrDesign = normalizeQrDesign(settings?.qr_design);
+
+  const variantsByItem = new Map<string, CustomerVariant[]>();
+  for (const v of variantsRes.data || []) {
+    const arr = variantsByItem.get(v.menu_item_id) || [];
+    arr.push({
+      id: v.id,
+      name_en: v.name_en,
+      name_gu: v.name_gu,
+      name_hi: v.name_hi,
+      price: Number(v.price) || 0,
+      is_default: v.is_default,
+    });
+    variantsByItem.set(v.menu_item_id, arr);
+  }
+
+  const addOnLinksByItem = new Map<string, string[]>();
+  for (const link of linksRes.data || []) {
+    const arr = addOnLinksByItem.get(link.menu_item_id) || [];
+    arr.push(link.add_on_id);
+    addOnLinksByItem.set(link.menu_item_id, arr);
+  }
+
+  const dishes: CustomerDish[] = (itemsRes.data || []).map((item) => ({
+    id: item.id,
+    category_id: item.category_id,
+    name_en: item.name_en,
+    name_gu: item.name_gu,
+    name_hi: item.name_hi,
+    description_en: item.description_en,
+    description_gu: item.description_gu,
+    description_hi: item.description_hi,
+    taste_tags: Array.isArray(item.taste_tags) ? item.taste_tags : [],
+    base_price: Number(item.base_price) || 0,
+    dietary_type: item.dietary_type as DietaryType,
+    image_url: item.image_url,
+    is_available: item.is_available,
+    allow_addons: item.allow_addons ?? true,
+    allow_instructions: item.allow_instructions ?? true,
+    variants: variantsByItem.get(item.id) || [],
+    addOnIds: addOnLinksByItem.get(item.id) || [],
+  }));
+
+  const addOns: CustomerAddOn[] = (addOnsRes.data || []).map((a) => ({
+    id: a.id,
+    name_en: a.name_en,
+    name_gu: a.name_gu,
+    name_hi: a.name_hi,
+    portion_label: a.portion_label ?? null,
+    price: Number(a.price) || 0,
+  }));
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm">
-        <div
-          className="px-6 py-6 text-center text-white"
-          style={{ backgroundColor: restaurant.primary_color || "#ea580c" }}
-        >
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-white/20">
-            <UtensilsCrossed className="h-6 w-6 text-white" />
-          </div>
-          <h1 className="mt-3 text-2xl font-extrabold">{restaurant.name}</h1>
-          <p className="mt-1 text-xs font-medium text-white/90">
-            Table {table.table_number}
-            {table.display_name ? ` (${table.display_name})` : ""} &bull;{" "}
-            {table.zone || "Main Hall"}
-          </p>
-        </div>
-
-        <div className="space-y-4 p-6 text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
-            <CheckCircle2 className="h-4 w-4" />
-            Secure Table QR Verified (v{table.qr_version})
-          </div>
-
-          <p className="text-sm text-slate-600">
-            {restaurant.welcome_message_en ||
-              "Welcome! Browse our menu and order directly from your table."}
-          </p>
-
-          <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4">
-            <div className="flex items-center justify-center gap-1.5 text-xs font-semibold text-slate-500">
-              <Globe className="h-4 w-4 text-orange-600" />
-              Customer Multilingual Menu Ready
-            </div>
-            <p className="mt-1.5 text-base font-bold text-slate-900">
-              {liveDishesCount || 0} Live Dishes Ready
-            </p>
-            <p className="mt-1 text-xs text-slate-500">
-              English &bull; ગુજરાતી &bull; हिंदी auto-switching &amp; live cart
-              ordering will activate right on this QR link in <strong>Phase 5</strong>!
-            </p>
-          </div>
-        </div>
-      </div>
-    </main>
+    <CustomerMenuExperience
+      restaurant={{
+        id: restaurant.id,
+        name: restaurant.name,
+        slug: restaurant.slug,
+        phone: restaurant.phone,
+        address: restaurant.address,
+        primaryColor: restaurant.primary_color || "#ea580c",
+        secondaryColor: restaurant.secondary_color || "#0f172a",
+        logoUrl: qrDesign.logoUrl,
+        welcomeEn:
+          restaurant.welcome_message_en ||
+          "Welcome! Browse our menu and order directly from your table.",
+        welcomeGu: restaurant.welcome_message_gu,
+        welcomeHi: restaurant.welcome_message_hi,
+        currencySymbol: settings?.currency_symbol || "₹",
+        gstEnabled: Boolean(settings?.gst_enabled),
+        taxPercent: Number(settings?.tax_percent) || 0,
+        serviceChargePercent: Number(settings?.service_charge_percent) || 0,
+        defaultLanguage: settings?.default_language || "en",
+      }}
+      table={{
+        id: table.id,
+        tableNumber: table.table_number,
+        displayName: table.display_name,
+        zone: table.zone || "Main Hall",
+        qrToken: table.qr_token,
+      }}
+      categories={(categoriesRes.data || []) as CustomerCategory[]}
+      dishes={dishes}
+      addOns={addOns}
+    />
   );
 }
 
-export default function TableQrLandingPage(props: TableQrLandingProps) {
+export default function TableQrPage(props: TableQrPageProps) {
   return (
     <Suspense
       fallback={
         <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-500">
-          Verifying table QR...
+          Loading menu...
         </div>
       }
     >
-      <TableQrLandingContent params={props.params} />
+      <TableQrMenuContent params={props.params} />
     </Suspense>
   );
 }
