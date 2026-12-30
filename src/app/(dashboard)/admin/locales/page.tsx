@@ -7,6 +7,7 @@ import {
   AdminLocalesWorkspace,
   type AdminRestaurantLocaleRow,
 } from "@/components/admin/AdminLocalesWorkspace";
+import { decryptGatewaySecret } from "@/lib/security/secretVault";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +43,15 @@ async function AdminLocalesContent() {
         tax_label,
         tax_id_label,
         tax_percent,
-        payment_gateway
+        payment_gateway,
+        gateway_mode,
+        gateway_key_id,
+        gateway_key_secret_enc,
+        pay_first_enabled,
+        upi_id,
+        upi_payee_name,
+        allow_table_online_pay,
+        allow_table_cash_pay
       )
     `
     )
@@ -65,20 +74,28 @@ async function AdminLocalesContent() {
       taxIdLabel: s?.tax_id_label || "GSTIN",
       taxPercent: Number(s?.tax_percent) || 5,
       paymentGateway: s?.payment_gateway || "none",
+      gatewayMode: s?.gateway_mode || "test",
+      gatewayKeyId: s?.gateway_key_id ?? null,
+      gatewayKeySecret: decryptGatewaySecret(s?.gateway_key_secret_enc),
+      payFirstEnabled: Boolean(s?.pay_first_enabled),
+      upiId: s?.upi_id ?? null,
+      upiPayeeName: s?.upi_payee_name ?? null,
+      allowTableOnlinePay: s?.allow_table_online_pay !== false,
+      allowTableCashPay: s?.allow_table_cash_pay !== false,
     };
   });
 
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
-        title="Misti Orders SaaS"
-        subtitle="Super Admin Global Country & Currency Control"
-        userName={profile.full_name || "Super Admin"}
+        title="Misti Agency — Super Admin"
+        subtitle="Global Country, Currency & Owner Payment Gateways"
+        userName={profile.full_name || "Misti Super Admin"}
         roleBadge="SUPER ADMIN"
-        accentColor="#ea580c"
+        accentColor="#0f172a"
         navItems={[
-          { label: "Super Admin", href: "/admin" },
-          { label: "Country & Currency", href: "/admin/locales" },
+          { label: "Super Admin Control", href: "/admin" },
+          { label: "Country, Currency & Gateways", href: "/admin/locales" },
         ]}
       />
       <AdminLocalesWorkspace initialRows={rows} />
@@ -91,7 +108,7 @@ export default function AdminLocalesPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center text-sm text-slate-500">
-          Loading Global Currency Settings...
+          Loading Global Currency &amp; Gateway Settings...
         </div>
       }
     >
