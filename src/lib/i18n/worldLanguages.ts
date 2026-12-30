@@ -7,7 +7,6 @@ export interface WorldLanguageOption {
 }
 
 export const WORLD_LANGUAGES: WorldLanguageOption[] = [
-  // Top Indian & Global Quick Picks
   { code: "en", name: "English", nativeName: "English", popular: true },
   { code: "gu", name: "Gujarati", nativeName: "ગુજરાતી", popular: true },
   { code: "hi", name: "Hindi", nativeName: "हिन्दी", popular: true },
@@ -17,7 +16,6 @@ export const WORLD_LANGUAGES: WorldLanguageOption[] = [
   { code: "ar", name: "Arabic", nativeName: "العربية", rtl: true, popular: true },
   { code: "zh-CN", name: "Chinese (Simplified)", nativeName: "简体中文", popular: true },
 
-  // More Indian Languages
   { code: "ta", name: "Tamil", nativeName: "தமிழ்" },
   { code: "te", name: "Telugu", nativeName: "తెలుగు" },
   { code: "kn", name: "Kannada", nativeName: "ಕನ್ನಡ" },
@@ -30,7 +28,6 @@ export const WORLD_LANGUAGES: WorldLanguageOption[] = [
   { code: "ne", name: "Nepali", nativeName: "नेपाली" },
   { code: "si", name: "Sinhala", nativeName: "සිංහල" },
 
-  // European Languages
   { code: "de", name: "German", nativeName: "Deutsch" },
   { code: "it", name: "Italian", nativeName: "Italiano" },
   { code: "pt", name: "Portuguese", nativeName: "Português" },
@@ -50,7 +47,6 @@ export const WORLD_LANGUAGES: WorldLanguageOption[] = [
   { code: "hr", name: "Croatian", nativeName: "Hrvatski" },
   { code: "bg", name: "Bulgarian", nativeName: "Български" },
 
-  // Asian, Middle Eastern & African Languages
   { code: "ja", name: "Japanese", nativeName: "日本語" },
   { code: "ko", name: "Korean", nativeName: "한국어" },
   { code: "zh-TW", name: "Chinese (Traditional)", nativeName: "繁體中文" },
@@ -76,7 +72,6 @@ export const CUSTOMER_UI_TEXT_EN = {
   chooseLanguageTitle: "Choose Your Language",
   chooseLanguageSubtitle: "Menu & welcome message will switch automatically",
   searchLanguagePlaceholder: "Search any world language...",
-  continueToMenu: "Continue to Menu",
   searchMenuPlaceholder: "Search dishes or taste (hot, cold, spicy, sweet)...",
   all: "All",
   veg: "Veg",
@@ -97,12 +92,36 @@ export const CUSTOMER_UI_TEXT_EN = {
   serviceCharge: "Service Charge",
   estimatedTotal: "Estimated Total",
   viewCart: "View Cart",
-  placeOrderBtn: "Review & Place Order",
-  phase6OrderNote:
-    "Your cart is ready! Live one-tap order submission to Cashier & Kitchen activates in Phase 6.",
+  placeOrderBtn: "Place Order Now",
+  placingOrder: "Placing Order...",
+  orderNoteLabel: "Overall Order Note (Optional)",
+  orderNotePlaceholder: "e.g., Serve starters first, bring extra plates...",
   noDishesFound: "No dishes match your search or filter.",
   translatingMenu: "Translating menu...",
   tableLabel: "Table",
+  myOrders: "My Orders",
+  callWaiter: "Call Waiter",
+  needWater: "Need Water",
+  requestBill: "Request Bill",
+  needAssistance: "Call Waiter to Table",
+  waiterNotified: "Waiter has been notified for your table!",
+  enterOtpTitle: "Enter 4-Digit Table OTP",
+  enterOtpDesc: "Please ask your waiter or cashier for your table's 4-digit OTP code to confirm this order.",
+  verifyOtpBtn: "Verify OTP & Confirm Order",
+  verifyingOtp: "Verifying...",
+  otpVerifiedSuccess: "Table verified! Your order has been sent.",
+  orderPlacedKitchen: "Order confirmed and sent straight to the Kitchen!",
+  orderPlacedCashier: "Order received! Waiting for counter confirmation.",
+  orderNeedsCheck: "Order received! A staff member will quickly verify your table.",
+  statusPendingOtp: "Waiting for OTP",
+  statusNeedsCheck: "Staff Verifying",
+  statusPendingApproval: "Waiting for Counter",
+  statusApproved: "Sent to Kitchen",
+  statusPreparing: "Preparing",
+  statusReady: "Ready to Serve",
+  statusServed: "Served",
+  statusRejected: "Cancelled / Rejected",
+  refreshStatus: "Refresh Status",
 };
 
 export type CustomerUiKey = keyof typeof CUSTOMER_UI_TEXT_EN;

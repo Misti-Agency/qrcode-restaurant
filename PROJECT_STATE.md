@@ -3,12 +3,13 @@
 ## Current Status
 - Completed:
   - Phase 0–3: Foundation, 24-table RLS schema, Auth/Unique Usernames, Super Admin Oversight + Live Sales Charts, All-in-One English Owner Smart Menu Manager with Taste Tags, Unified Quantity/Pricing & Smart Excel Sync
-  - Phase 4 + 4.5 (Custom QR Studio): Migration `0008` + `0009` (`qr_design`, `menu_translation_cache`), `/owner/tables` with 4 selectable QR Templates (`classic`, `dark_gold`, `minimal`, `warm_cafe`), QR Center Branding (Cafe Name badge OR Cafe Logo upload OR Plain QR), fixed non-removable `Powered by Misti Agency` footer on every table card / PNG / A4 PDF, automatic inheritance for all newly added tables, and real-time dynamic menu updates without ever reprinting QRs
-  - Phase 5 (Customer Worldwide Multilingual QR Menu & Cart): Live `/r/[slug]/t/[token]` (`force-dynamic`), searchable 50+ Worldwide Languages picker (`src/lib/i18n/worldLanguages.ts`) backed by DB-cached on-demand translation API (`/api/public/translate-menu`), branded cafe welcome header, taste-tag & dietary search/filtering, dish customization modal (Half/Full/ml/g sizes, Zomato-style Extras, cooking notes), and persistent floating live cart with GST/Service Charge estimate
-- Next Up: Phase 6 (Anti-Fake Order Security Modes — Mode 1 Staff OTP, Mode 2 Smart GPS + WiFi Risk Score, Mode 3 Simple Manual — plus live server-side Order Placement API & Table Session tracking)
+  - Phase 4 + 4.5: Tables & Custom Branded QR Studio (4 templates, Center Cafe Name/Logo, fixed `Powered by Misti Agency` footer, PNG & A4 PDF sheets, instant QR revocation)
+  - Phase 5: 52+ World Languages Customer QR Menu (`/r/[slug]/t/[token]`), DB-cached translation API, Taste/Dietary search, Dish customization modal & persistent GST cart
+  - Phase 6 (Live Order Placement & Anti-Fake Security Engine): Migration `0010` (`table_sessions`, `orders` security/risk columns, `order_items` snapshots, `waiter_calls`, Realtime publication), strictly server-side price recalculation & stock check (`POST /api/public/orders`), 3 Anti-Fake Security Modes (`strict_otp` with 4-digit OTP & `POST /api/public/orders/verify-otp`, `smart_risk` with Haversine GPS radius + indoor drift buffer + WiFi IP match, `simple_manual`), `GET /api/public/orders/status` live tracker polling, `POST /api/public/waiter-call` with 60s anti-spam cooldown, and live OTP / Incoming Orders / Waiter Calls preview on `/cashier` & `/waiter`
+- Next Up: Phase 7 (Real-Time Live Operations — Interactive Cashier Approve/Reject/Needs-Check Queue with Audio Alerts, Dark-Theme Kitchen Display Board with Preparing/Ready & Delay Timers, Interactive Waiter Ready-to-Serve & Call Resolve Board powered by Supabase Realtime)
 
 ## Key Architectural Decisions
-- Every QR code embeds `errorCorrectionLevel: "H"` with center badge/logo strictly bounded to <= 22% area for reliable mobile scanning across Android & iOS cameras.
-- `Powered by Misti Agency` is hardcoded in QR PNG, A4 PDF, and customer footer templates across all tenants.
-- World language translations are cached in `menu_translation_cache` (SHA-256 hash + target_lang) so repeat scans load instantaneously.
+- Prices, variants, and add-ons are ALWAYS recalculated strictly server-side from Supabase tables inside `POST /api/public/orders` — client-supplied prices are ignored.
+- Mode 1 (`strict_otp`) generates cryptographically random 4-digit OTPs (`crypto.randomInt`) with 5-attempt lockout; verifying once unlocks the table session for follow-up orders.
+- Mode 2 (`smart_risk`) never harshly rejects genuine indoor guests on GPS drift — uncertain scores (>35) route safely to `needs_check` for 1-tap staff verification.
 - Delivery Preference: Direct terminal `cat << 'EOF' > ...` commands.

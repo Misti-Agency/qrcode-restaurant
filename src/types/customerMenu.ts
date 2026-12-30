@@ -1,4 +1,5 @@
 import type { DietaryType } from "@/types/menu";
+import type { SecurityMode } from "@/types/database";
 
 export interface CustomerRestaurantInfo {
   id: string;
@@ -17,6 +18,9 @@ export interface CustomerRestaurantInfo {
   taxPercent: number;
   serviceChargePercent: number;
   defaultLanguage: string;
+  securityMode: SecurityMode;
+  waiterCallEnabled: boolean;
+  orderNotesEnabled: boolean;
 }
 
 export interface CustomerTableInfo {

@@ -4,6 +4,7 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { CustomerMenuExperience } from "@/components/customer/CustomerMenuExperience";
 import { normalizeQrDesign } from "@/types/qrDesign";
 import type { DietaryType } from "@/types/menu";
+import type { SecurityMode } from "@/types/database";
 import type {
   CustomerAddOn,
   CustomerCategory,
@@ -108,7 +109,7 @@ async function TableQrMenuContent({ params }: TableQrPageProps) {
       admin
         .from("restaurant_settings")
         .select(
-          "currency_symbol, gst_enabled, tax_percent, service_charge_percent, default_language, qr_design"
+          "currency_symbol, gst_enabled, tax_percent, service_charge_percent, default_language, security_mode, feature_flags, qr_design"
         )
         .eq("restaurant_id", restaurant.id)
         .maybeSingle(),
@@ -148,6 +149,7 @@ async function TableQrMenuContent({ params }: TableQrPageProps) {
 
   const settings = settingsRes.data;
   const qrDesign = normalizeQrDesign(settings?.qr_design);
+  const featureFlags = (settings?.feature_flags || {}) as Record<string, boolean>;
 
   const variantsByItem = new Map<string, CustomerVariant[]>();
   for (const v of variantsRes.data || []) {
@@ -220,6 +222,9 @@ async function TableQrMenuContent({ params }: TableQrPageProps) {
         taxPercent: Number(settings?.tax_percent) || 0,
         serviceChargePercent: Number(settings?.service_charge_percent) || 0,
         defaultLanguage: settings?.default_language || "en",
+        securityMode: (settings?.security_mode as SecurityMode) || "simple_manual",
+        waiterCallEnabled: featureFlags.waiter_call !== false,
+        orderNotesEnabled: featureFlags.order_notes !== false,
       }}
       table={{
         id: table.id,
