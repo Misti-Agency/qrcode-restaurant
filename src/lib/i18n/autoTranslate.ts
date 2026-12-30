@@ -19,6 +19,8 @@ const COMMON_TERMS: Record<string, TranslatedTriple> = {
   "extra butter": { en: "Extra Butter", gu: "એક્સ્ટ્રા બટર", hi: "एक्स्ट्रा बटर" },
 };
 
+const PURE_MEASUREMENT_REGEX = /^\d+(?:\.\d+)?\s*(?:ml|l|g|gm|kg|pcs|pc)$/i;
+
 export function detectScriptLocale(text: string): SupportedLocale {
   if (/[\u0A80-\u0AFF]/.test(text)) return "gu";
   if (/[\u0900-\u097F]/.test(text)) return "hi";
@@ -34,7 +36,6 @@ async function translateSingle(
 
   const googleKey = process.env.GOOGLE_TRANSLATE_API_KEY;
 
-  // Option 1: Official Google Cloud Translation API v2 (when configured for production)
   if (googleKey) {
     try {
       const res = await fetch(
@@ -63,7 +64,6 @@ async function translateSingle(
     }
   }
 
-  // Option 2: Free MyMemory API (MVP dev fallback, safe timeout, never blocks saving)
   try {
     const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|${to}`;
     const res = await fetch(url, {
@@ -95,6 +95,11 @@ export async function autoTranslateTriple(
 ): Promise<TranslatedTriple | null> {
   const cleaned = (rawText || "").trim();
   if (!cleaned) return null;
+
+  // Keep numeric weights/volumes like "250 ml", "500 g", "1 L", "6 pcs" universal & fast
+  if (PURE_MEASUREMENT_REGEX.test(cleaned)) {
+    return { en: cleaned, gu: cleaned, hi: cleaned };
+  }
 
   const dictHit = COMMON_TERMS[cleaned.toLowerCase()];
   if (dictHit) {

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  FileSpreadsheet,
   Flame,
   Globe,
   ImagePlus,
@@ -18,6 +19,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { BulkMenuImportPanel } from "@/components/owner/BulkMenuImportPanel";
 import {
   searchWorldwideCategories,
   searchWorldwideDishes,
@@ -39,15 +41,139 @@ interface MenuManagerWorkspaceProps {
   addOns: MenuAddOnItem[];
 }
 
-interface DraftVariant {
+type QuantityUnitType =
+  | "half"
+  | "full"
+  | "regular"
+  | "ml"
+  | "l"
+  | "g"
+  | "kg"
+  | "pcs"
+  | "small"
+  | "medium"
+  | "large"
+  | "custom";
+
+interface PricingRow {
   id?: string;
-  name: string;
+  unitType: QuantityUnitType;
+  amount: string;
   price: string;
   isDefault: boolean;
   isAvailable: boolean;
 }
 
-type PricingMode = "single" | "half_full" | "custom";
+const QUANTITY_UNIT_OPTIONS: Array<{
+  value: QuantityUnitType;
+  label: string;
+  needsAmount: boolean;
+  placeholder?: string;
+}> = [
+  { value: "half", label: "Half", needsAmount: false },
+  { value: "full", label: "Full", needsAmount: false },
+  { value: "regular", label: "Regular / Single", needsAmount: false },
+  { value: "ml", label: "ml (Milliliter)", needsAmount: true, placeholder: "e.g., 250" },
+  { value: "l", label: "Liter (L)", needsAmount: true, placeholder: "e.g., 1" },
+  { value: "g", label: "Gram (g)", needsAmount: true, placeholder: "e.g., 250" },
+  { value: "kg", label: "Kilogram (kg)", needsAmount: true, placeholder: "e.g., 1" },
+  { value: "pcs", label: "Pieces (pcs)", needsAmount: true, placeholder: "e.g., 6" },
+  { value: "small", label: "Small", needsAmount: false },
+  { value: "medium", label: "Medium", needsAmount: false },
+  { value: "large", label: "Large", needsAmount: false },
+  { value: "custom", label: "Custom Name", needsAmount: true, placeholder: "e.g., Family Pack" },
+];
+
+const UNIT_META = Object.fromEntries(
+  QUANTITY_UNIT_OPTIONS.map((o) => [o.value, o])
+) as Record<QuantityUnitType, (typeof QUANTITY_UNIT_OPTIONS)[number]>;
+
+function formatPricingRowLabel(row: PricingRow): string {
+  const amt = row.amount.trim();
+  switch (row.unitType) {
+    case "half":
+      return "Half";
+    case "full":
+      return "Full";
+    case "regular":
+      return "Regular";
+    case "small":
+      return "Small";
+    case "medium":
+      return "Medium";
+    case "large":
+      return "Large";
+    case "ml":
+      return amt ? `${amt} ml` : "";
+    case "l":
+      return amt ? `${amt} L` : "";
+    case "g":
+      return amt ? `${amt} g` : "";
+    case "kg":
+      return amt ? `${amt} kg` : "";
+    case "pcs":
+      return amt ? `${amt} pcs` : "";
+    case "custom":
+      return amt;
+  }
+}
+
+function parseLabelToUnitAndAmount(rawLabel: string): {
+  unitType: QuantityUnitType;
+  amount: string;
+} {
+  const label = rawLabel.trim();
+  const lower = label.toLowerCase();
+  if (lower === "half") return { unitType: "half", amount: "" };
+  if (lower === "full") return { unitType: "full", amount: "" };
+  if (lower === "regular") return { unitType: "regular", amount: "" };
+  if (lower === "small") return { unitType: "small", amount: "" };
+  if (lower === "medium") return { unitType: "medium", amount: "" };
+  if (lower === "large") return { unitType: "large", amount: "" };
+
+  const mlMatch = label.match(/^(\d+(?:\.\d+)?)\s*ml$/i);
+  if (mlMatch) return { unitType: "ml", amount: mlMatch[1] };
+
+  const lMatch = label.match(/^(\d+(?:\.\d+)?)\s*(?:l|ltr|liter|litre)s?$/i);
+  if (lMatch) return { unitType: "l", amount: lMatch[1] };
+
+  const gMatch = label.match(/^(\d+(?:\.\d+)?)\s*(?:g|gm|gram)s?$/i);
+  if (gMatch) return { unitType: "g", amount: gMatch[1] };
+
+  const kgMatch = label.match(/^(\d+(?:\.\d+)?)\s*kg$/i);
+  if (kgMatch) return { unitType: "kg", amount: kgMatch[1] };
+
+  const pcsMatch = label.match(/^(\d+(?:\.\d+)?)\s*(?:pc|pcs|piece|pieces)$/i);
+  if (pcsMatch) return { unitType: "pcs", amount: pcsMatch[1] };
+
+  return { unitType: "custom", amount: label };
+}
+
+function getSmartNextUnit(rows: PricingRow[]): QuantityUnitType {
+  const last = rows[rows.length - 1]?.unitType;
+  const used = new Set(rows.map((r) => r.unitType));
+
+  if (last === "half" && !used.has("full")) return "full";
+  if (last === "full" && !used.has("half")) return "half";
+  if (last === "small" && !used.has("medium")) return "medium";
+  if (last === "medium" && !used.has("large")) return "large";
+  if (last === "ml" || last === "l" || last === "g" || last === "kg" || last === "pcs") {
+    return last;
+  }
+  return !used.has("full") ? "full" : "custom";
+}
+
+function createInitialPricingRows(): PricingRow[] {
+  return [
+    {
+      unitType: "full",
+      amount: "",
+      price: "",
+      isDefault: true,
+      isAvailable: true,
+    },
+  ];
+}
 
 function DietaryBadge({ type }: { type: DietaryType }) {
   if (type === "veg") {
@@ -93,6 +219,7 @@ export function MenuManagerWorkspace({
 
   // Step-by-Step Dish Form State
   const [showDishForm, setShowDishForm] = useState(dishes.length === 0);
+  const [showBulkImport, setShowBulkImport] = useState(false);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
 
   const [categoryInput, setCategoryInput] = useState(categories[0]?.name_en || "");
@@ -100,20 +227,13 @@ export function MenuManagerWorkspace({
   const [dishName, setDishName] = useState("");
   const [showDishDropdown, setShowDishDropdown] = useState(false);
   const [dishDesc, setDishDesc] = useState("");
-  const [dishPortion, setDishPortion] = useState("");
   const [dishDietary, setDishDietary] = useState<DietaryType>("veg");
   const [dishTasteTags, setDishTasteTags] = useState<string[]>([]);
   const [dishImageUrl, setDishImageUrl] = useState("");
   const [dishAvailable, setDishAvailable] = useState(true);
 
-  // Pricing Mode
-  const [pricingMode, setPricingMode] = useState<PricingMode>("single");
-  const [singlePrice, setSinglePrice] = useState("");
-  const [halfPrice, setHalfPrice] = useState("");
-  const [fullPrice, setFullPrice] = useState("");
-  const [halfVariantId, setHalfVariantId] = useState<string | undefined>(undefined);
-  const [fullVariantId, setFullVariantId] = useState<string | undefined>(undefined);
-  const [customVariants, setCustomVariants] = useState<DraftVariant[]>([]);
+  // Unified Quantity & Pricing Rows (Half, Full, ml, Liter, Gram, Kg, pcs, Custom)
+  const [pricingRows, setPricingRows] = useState<PricingRow[]>(createInitialPricingRows);
 
   // Extras / Add-ons
   const [allowAddons, setAllowAddons] = useState(true);
@@ -146,18 +266,11 @@ export function MenuManagerWorkspace({
     setCategoryInput(filterCat?.name_en || categories[0]?.name_en || "");
     setDishName("");
     setDishDesc("");
-    setDishPortion("");
     setDishDietary("veg");
     setDishTasteTags([]);
     setDishImageUrl("");
     setDishAvailable(true);
-    setPricingMode("single");
-    setSinglePrice("");
-    setHalfPrice("");
-    setFullPrice("");
-    setHalfVariantId(undefined);
-    setFullVariantId(undefined);
-    setCustomVariants([]);
+    setPricingRows(createInitialPricingRows());
     setAllowAddons(true);
     setSelectedAddOnIds(activeAddOns.filter((a) => a.auto_attach).map((a) => a.id));
     setAllowInstructions(true);
@@ -172,7 +285,6 @@ export function MenuManagerWorkspace({
     setCategoryInput(cat?.name_en || "");
     setDishName(dish.name_en);
     setDishDesc(dish.description_en || "");
-    setDishPortion(dish.portion_label || "");
     setDishDietary(dish.dietary_type);
     setDishTasteTags(dish.taste_tags || []);
     setDishImageUrl(dish.image_url || "");
@@ -181,49 +293,83 @@ export function MenuManagerWorkspace({
     setSelectedAddOnIds(dish.addOnIds);
     setAllowInstructions(dish.allow_instructions);
 
-    const halfVar = dish.variants.find(
-      (v) => v.name_en.trim().toLowerCase() === "half"
-    );
-    const fullVar = dish.variants.find(
-      (v) => v.name_en.trim().toLowerCase() === "full"
-    );
-
-    if (dish.variants.length === 0) {
-      setPricingMode("single");
-      setSinglePrice(String(dish.base_price));
-      setHalfPrice("");
-      setFullPrice("");
-      setHalfVariantId(undefined);
-      setFullVariantId(undefined);
-      setCustomVariants([]);
-    } else if (dish.variants.length === 2 && halfVar && fullVar) {
-      setPricingMode("half_full");
-      setHalfPrice(String(halfVar.price));
-      setFullPrice(String(fullVar.price));
-      setHalfVariantId(halfVar.id);
-      setFullVariantId(fullVar.id);
-      setSinglePrice(String(dish.base_price));
-      setCustomVariants([]);
-    } else {
-      setPricingMode("custom");
-      setSinglePrice(String(dish.base_price));
-      setHalfPrice("");
-      setFullPrice("");
-      setHalfVariantId(undefined);
-      setFullVariantId(undefined);
-      setCustomVariants(
-        dish.variants.map((v) => ({
-          id: v.id,
-          name: v.name_en,
-          price: String(v.price),
-          isDefault: v.is_default,
-          isAvailable: v.is_available,
-        }))
+    if (dish.variants.length > 0) {
+      setPricingRows(
+        dish.variants.map((v, idx) => {
+          const parsed = parseLabelToUnitAndAmount(v.name_en);
+          return {
+            id: v.id,
+            unitType: parsed.unitType,
+            amount: parsed.amount,
+            price: String(v.price),
+            isDefault: v.is_default || idx === 0,
+            isAvailable: v.is_available,
+          };
+        })
       );
+    } else if (dish.portion_label) {
+      const parsed = parseLabelToUnitAndAmount(dish.portion_label);
+      setPricingRows([
+        {
+          unitType: parsed.unitType,
+          amount: parsed.amount,
+          price: String(dish.base_price),
+          isDefault: true,
+          isAvailable: true,
+        },
+      ]);
+    } else {
+      setPricingRows([
+        {
+          unitType: "regular",
+          amount: "",
+          price: String(dish.base_price),
+          isDefault: true,
+          isAvailable: true,
+        },
+      ]);
     }
 
     setShowDishForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function addPricingRow() {
+    setPricingRows((prev) => [
+      ...prev,
+      {
+        unitType: getSmartNextUnit(prev),
+        amount: "",
+        price: "",
+        isDefault: prev.length === 0,
+        isAvailable: true,
+      },
+    ]);
+  }
+
+  function updatePricingRow(
+    idx: number,
+    patch: Partial<PricingRow>
+  ) {
+    setPricingRows((prev) =>
+      prev.map((row, i) => {
+        if (patch.isDefault === true) {
+          return { ...row, isDefault: i === idx };
+        }
+        return i === idx ? { ...row, ...patch } : row;
+      })
+    );
+  }
+
+  function removePricingRow(idx: number) {
+    setPricingRows((prev) => {
+      if (prev.length <= 1) return prev;
+      const next = prev.filter((_, i) => i !== idx);
+      if (!next.some((r) => r.isDefault) && next.length > 0) {
+        next[0] = { ...next[0], isDefault: true };
+      }
+      return next;
+    });
   }
 
   function toggleTasteTag(tagValue: string) {
@@ -328,37 +474,6 @@ export function MenuManagerWorkspace({
     );
   }
 
-  function addCustomSizeRow() {
-    setCustomVariants((prev) => [
-      ...prev,
-      {
-        name: prev.length === 0 ? "Small" : prev.length === 1 ? "Medium" : "Large",
-        price: "",
-        isDefault: prev.length === 0,
-        isAvailable: true,
-      },
-    ]);
-  }
-
-  function updateCustomVariant(
-    idx: number,
-    field: keyof DraftVariant,
-    value: string | boolean
-  ) {
-    setCustomVariants((prev) =>
-      prev.map((v, i) => {
-        if (field === "isDefault" && value === true) {
-          return { ...v, isDefault: i === idx };
-        }
-        return i === idx ? { ...v, [field]: value } : v;
-      })
-    );
-  }
-
-  function removeCustomVariant(idx: number) {
-    setCustomVariants((prev) => prev.filter((_, i) => i !== idx));
-  }
-
   async function handleSaveDish(e: React.FormEvent) {
     e.preventDefault();
     setNotice(null);
@@ -368,64 +483,53 @@ export function MenuManagerWorkspace({
       return;
     }
 
-    setSavingDish(true);
-
-    let variantsPayload: Array<{
+    const builtVariants: Array<{
       id?: string;
       name: string;
       price: number;
       isDefault: boolean;
       isAvailable: boolean;
     }> = [];
-    let basePriceNumber = 0;
 
-    if (pricingMode === "single") {
-      basePriceNumber = Number(singlePrice);
-      if (!Number.isFinite(basePriceNumber) || basePriceNumber < 0 || singlePrice.trim() === "") {
-        setNotice({ type: "err", text: "Please enter a valid price." });
-        setSavingDish(false);
-        return;
-      }
-    } else if (pricingMode === "half_full") {
-      const h = Number(halfPrice);
-      const f = Number(fullPrice);
-      if (
-        !Number.isFinite(h) ||
-        h < 0 ||
-        halfPrice.trim() === "" ||
-        !Number.isFinite(f) ||
-        f < 0 ||
-        fullPrice.trim() === ""
-      ) {
-        setNotice({ type: "err", text: "Please enter valid Half and Full prices." });
-        setSavingDish(false);
-        return;
-      }
-      basePriceNumber = Math.min(h, f);
-      variantsPayload = [
-        { id: halfVariantId, name: "Half", price: h, isDefault: true, isAvailable: true },
-        { id: fullVariantId, name: "Full", price: f, isDefault: false, isAvailable: true },
-      ];
-    } else {
-      const cleaned = customVariants.filter((v) => v.name.trim() !== "");
-      if (cleaned.length === 0) {
+    for (let i = 0; i < pricingRows.length; i++) {
+      const row = pricingRows[i];
+      const meta = UNIT_META[row.unitType];
+      const label = formatPricingRowLabel(row);
+
+      if (meta.needsAmount && !label) {
         setNotice({
           type: "err",
-          text: "Please add at least one size or switch to Single Price.",
+          text: `Please enter a value for "${meta.label}" in Quantity Row ${i + 1}.`,
         });
-        setSavingDish(false);
         return;
       }
-      variantsPayload = cleaned.map((v, idx) => ({
-        id: v.id,
-        name: v.name.trim(),
-        price: Number(v.price) || 0,
-        isDefault: v.isDefault || idx === 0,
-        isAvailable: v.isAvailable,
-      }));
-      basePriceNumber = Math.min(...variantsPayload.map((v) => v.price));
+
+      const priceNum = Number(row.price);
+      if (row.price.trim() === "" || !Number.isFinite(priceNum) || priceNum < 0) {
+        setNotice({
+          type: "err",
+          text: `Please enter a valid price in Quantity Row ${i + 1}.`,
+        });
+        return;
+      }
+
+      builtVariants.push({
+        id: row.id,
+        name: label,
+        price: priceNum,
+        isDefault: row.isDefault || i === 0,
+        isAvailable: row.isAvailable,
+      });
     }
 
+    if (builtVariants.length === 0) {
+      setNotice({ type: "err", text: "Please add at least one quantity and price." });
+      return;
+    }
+
+    setSavingDish(true);
+
+    const basePriceNumber = Math.min(...builtVariants.map((v) => v.price));
     const matchedExistingCat = categories.find(
       (c) => c.name_en.trim().toLowerCase() === categoryInput.trim().toLowerCase()
     );
@@ -436,7 +540,7 @@ export function MenuManagerWorkspace({
       categoryName: categoryInput.trim(),
       name: dishName.trim(),
       description: dishDesc.trim() || null,
-      portionLabel: dishPortion.trim() || null,
+      portionLabel: null,
       tasteTags: dishTasteTags,
       basePrice: basePriceNumber,
       dietaryType: dishDietary,
@@ -444,7 +548,7 @@ export function MenuManagerWorkspace({
       isAvailable: dishAvailable,
       allowAddons,
       allowInstructions,
-      variants: variantsPayload,
+      variants: builtVariants,
       addOnIds: allowAddons ? selectedAddOnIds : [],
     };
 
@@ -556,11 +660,7 @@ export function MenuManagerWorkspace({
 
   const categoryNameMap = new Map(categories.map((c) => [c.id, c.name_en]));
   const addOnMap = new Map(activeAddOns.map((a) => [a.id, a]));
-
-  // Collect tags actually used in current menu for quick filter pills
-  const usedTags = Array.from(
-    new Set(dishes.flatMap((d) => d.taste_tags || []))
-  );
+  const usedTags = Array.from(new Set(dishes.flatMap((d) => d.taste_tags || [])));
 
   const filteredDishes = dishes.filter((d) => {
     if (selectedCategoryFilter !== "all" && d.category_id !== selectedCategoryFilter) {
@@ -610,24 +710,40 @@ export function MenuManagerWorkspace({
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={resetFormForNewDish}
-          className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-orange-700"
-        >
-          <Plus className="h-4 w-4" />
-          Add New Dish
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setShowBulkImport((v) => !v);
+              setShowDishForm(false);
+            }}
+            className="inline-flex items-center gap-2 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-2.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <FileSpreadsheet className="h-4 w-4" />
+            Bulk Excel Upload
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setShowBulkImport(false);
+              resetFormForNewDish();
+            }}
+            className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white shadow-xs hover:bg-orange-700"
+          >
+            <Plus className="h-4 w-4" />
+            Add New Dish
+          </button>
+        </div>
       </div>
 
-      {/* Global Info Banner (Clean English Only) */}
+      {/* Global Info Banner */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
         <Globe className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
         <p>
           <strong>Worldwide Smart Menu:</strong> Pick a Category, choose or type
-          any dish, tag its taste (<strong>Hot, Cold, Spicy, Sweet</strong>) so
-          guests can filter easily, and toggle dish availability ON/OFF anytime
-          in 1 tap. Customer language switching runs automatically on QR menus.
+          any dish, tag its taste (<strong>Hot, Cold, Spicy, Sweet</strong>), set
+          quantities in <strong>Half, Full, ml, Liter, Gram, Kg, or pcs</strong>,
+          and switch stock ON/OFF anytime in 1 tap.
         </p>
       </div>
 
@@ -641,6 +757,13 @@ export function MenuManagerWorkspace({
         >
           {notice.text}
         </div>
+      )}
+
+      {showBulkImport && (
+        <BulkMenuImportPanel
+          currencySymbol={currencySymbol}
+          onClose={() => setShowBulkImport(false)}
+        />
       )}
 
       {/* ==================================================================== */}
@@ -657,7 +780,7 @@ export function MenuManagerWorkspace({
                 {editingDishId ? "Edit Dish" : "Add New Dish (Step by Step)"}
               </h2>
               <p className="text-xs text-slate-500">
-                All-in-one form — Category, Dish, Taste Tags, Pricing, Photo &amp; Extras.
+                All-in-one form — Category, Dish, Taste Tags, Quantity &amp; Pricing, Photo &amp; Extras.
               </p>
             </div>
             {dishes.length > 0 && (
@@ -850,8 +973,8 @@ export function MenuManagerWorkspace({
               )}
             </div>
 
-            {/* Optional Description & Weight */}
-            <div>
+            {/* Optional Description */}
+            <div className="sm:col-span-2">
               <label className="block text-xs font-semibold text-slate-700">
                 Short Description (Optional)
               </label>
@@ -863,22 +986,9 @@ export function MenuManagerWorkspace({
                 className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
               />
             </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700">
-                Weight / Serving Size (Optional — e.g. 250g, 300ml, 6 pcs)
-              </label>
-              <input
-                type="text"
-                value={dishPortion}
-                onChange={(e) => setDishPortion(e.target.value)}
-                placeholder="e.g., 250g or 6 pcs"
-                className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm"
-              />
-            </div>
           </div>
 
-          {/* STEP 3: TASTE & SERVING STYLE TAGS (HOT, COLD, SPICY, SWEET...) */}
+          {/* STEP 3: TASTE & SERVING STYLE TAGS */}
           <div className="rounded-xl border border-slate-200 p-4">
             <div className="flex items-center gap-2">
               <Flame className="h-4 w-4 text-orange-600" />
@@ -912,149 +1022,145 @@ export function MenuManagerWorkspace({
             </div>
           </div>
 
-          {/* STEP 4: QUANTITY & PRICING */}
+          {/* STEP 4: UNIFIED SINGLE QUANTITY & PRICING BUILDER */}
           <div className="rounded-xl border border-slate-200 p-4">
-            <p className="text-sm font-bold text-slate-900">
-              4. Quantity &amp; Pricing *
-            </p>
-            <div className="mt-2.5 grid grid-cols-3 gap-2">
-              {[
-                { key: "single" as const, label: "Single Price" },
-                { key: "half_full" as const, label: "Half & Full" },
-                { key: "custom" as const, label: "Custom Sizes" },
-              ].map((mode) => (
-                <button
-                  key={mode.key}
-                  type="button"
-                  onClick={() => {
-                    setPricingMode(mode.key);
-                    if (mode.key === "custom" && customVariants.length === 0) {
-                      addCustomSizeRow();
-                    }
-                  }}
-                  className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
-                    pricingMode === mode.key
-                      ? "border-orange-600 bg-orange-50 text-orange-800"
-                      : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  {mode.label}
-                </button>
-              ))}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-bold text-slate-900">
+                  4. Quantity &amp; Pricing *
+                </p>
+                <p className="text-xs text-slate-500">
+                  Select Half, Full, ml, Liter, Gram, Kg, or Pieces and enter its
+                  price. Tap <strong>+ Add Quantity</strong> to add more sizes
+                  (e.g., Half &amp; Full, or 200 ml &amp; 500 ml).
+                </p>
+              </div>
             </div>
 
-            {pricingMode === "single" && (
-              <div className="mt-4 max-w-xs">
-                <label className="block text-xs font-semibold text-slate-700">
-                  Price ({currencySymbol}) *
-                </label>
-                <input
-                  type="number"
-                  step="0.5"
-                  min={0}
-                  required
-                  value={singlePrice}
-                  onChange={(e) => setSinglePrice(e.target.value)}
-                  placeholder="e.g., 180"
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                />
-              </div>
-            )}
-
-            {pricingMode === "half_full" && (
-              <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Half Quantity Price ({currencySymbol}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={0}
-                    required
-                    value={halfPrice}
-                    onChange={(e) => setHalfPrice(e.target.value)}
-                    placeholder="e.g., 140"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700">
-                    Full Quantity Price ({currencySymbol}) *
-                  </label>
-                  <input
-                    type="number"
-                    step="0.5"
-                    min={0}
-                    required
-                    value={fullPrice}
-                    onChange={(e) => setFullPrice(e.target.value)}
-                    placeholder="e.g., 240"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-              </div>
-            )}
-
-            {pricingMode === "custom" && (
-              <div className="mt-4 space-y-2.5">
-                {customVariants.map((v, idx) => (
+            <div className="mt-3 space-y-2.5">
+              {pricingRows.map((row, idx) => {
+                const meta = UNIT_META[row.unitType];
+                return (
                   <div
                     key={idx}
-                    className="grid grid-cols-12 items-center gap-2 rounded-xl bg-slate-50 p-2.5"
+                    className="grid grid-cols-12 items-end gap-2.5 rounded-xl border border-slate-200 bg-slate-50 p-3"
                   >
-                    <input
-                      type="text"
-                      required
-                      value={v.name}
-                      onChange={(e) =>
-                        updateCustomVariant(idx, "name", e.target.value)
+                    {/* Quantity / Unit Type Selector */}
+                    <div
+                      className={
+                        meta.needsAmount
+                          ? "col-span-12 sm:col-span-4"
+                          : "col-span-12 sm:col-span-6"
                       }
-                      placeholder="Size (e.g., Small, 250g)"
-                      className="col-span-5 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-                    />
-                    <input
-                      type="number"
-                      step="0.5"
-                      min={0}
-                      required
-                      value={v.price}
-                      onChange={(e) =>
-                        updateCustomVariant(idx, "price", e.target.value)
-                      }
-                      placeholder={`Price (${currencySymbol})`}
-                      className="col-span-3 rounded-lg border border-slate-300 bg-white px-2.5 py-2 text-xs"
-                    />
-                    <label className="col-span-3 flex items-center gap-1 text-[11px] font-medium text-slate-700">
-                      <input
-                        type="radio"
-                        name="defaultVariant"
-                        checked={v.isDefault}
-                        onChange={() =>
-                          updateCustomVariant(idx, "isDefault", true)
-                        }
-                      />
-                      Default
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => removeCustomVariant(idx)}
-                      className="col-span-1 flex justify-end text-red-600"
                     >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Quantity / Unit *
+                      </label>
+                      <select
+                        value={row.unitType}
+                        onChange={(e) => {
+                          const nextType = e.target.value as QuantityUnitType;
+                          updatePricingRow(idx, {
+                            unitType: nextType,
+                            amount: UNIT_META[nextType].needsAmount ? row.amount : "",
+                          });
+                        }}
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-900 outline-none focus:border-orange-500"
+                      >
+                        {QUANTITY_UNIT_OPTIONS.map((opt) => (
+                          <option key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    {/* Numeric / Custom Value Box (only shown when ml / L / g / kg / pcs / custom) */}
+                    {meta.needsAmount && (
+                      <div className="col-span-6 sm:col-span-3">
+                        <label className="block text-[11px] font-semibold text-slate-600">
+                          {row.unitType === "custom" ? "Label *" : `How many ${row.unitType}? *`}
+                        </label>
+                        <input
+                          type={row.unitType === "custom" ? "text" : "number"}
+                          step={row.unitType === "custom" ? undefined : "any"}
+                          min={row.unitType === "custom" ? undefined : 0}
+                          required
+                          value={row.amount}
+                          onChange={(e) =>
+                            updatePricingRow(idx, { amount: e.target.value })
+                          }
+                          placeholder={meta.placeholder}
+                          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm outline-none focus:border-orange-500"
+                        />
+                      </div>
+                    )}
+
+                    {/* Price Input */}
+                    <div
+                      className={
+                        meta.needsAmount
+                          ? "col-span-6 sm:col-span-3"
+                          : "col-span-9 sm:col-span-4"
+                      }
+                    >
+                      <label className="block text-[11px] font-semibold text-slate-600">
+                        Price ({currencySymbol}) *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min={0}
+                        required
+                        value={row.price}
+                        onChange={(e) =>
+                          updatePricingRow(idx, { price: e.target.value })
+                        }
+                        placeholder="e.g., 150"
+                        className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-orange-500"
+                      />
+                    </div>
+
+                    {/* Default Radio + Remove Button */}
+                    <div className="col-span-12 flex items-center justify-between gap-2 pb-1 sm:col-span-2 sm:justify-end">
+                      {pricingRows.length > 1 && (
+                        <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-slate-600">
+                          <input
+                            type="radio"
+                            name="defaultPricingRow"
+                            checked={row.isDefault}
+                            onChange={() =>
+                              updatePricingRow(idx, { isDefault: true })
+                            }
+                            className="accent-orange-600"
+                          />
+                          Default
+                        </label>
+                      )}
+                      {pricingRows.length > 1 && (
+                        <button
+                          type="button"
+                          aria-label="Remove quantity row"
+                          onClick={() => removePricingRow(idx)}
+                          className="rounded-lg border border-red-200 bg-white p-1.5 text-red-600 hover:bg-red-50"
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      )}
+                    </div>
                   </div>
-                ))}
-                <button
-                  type="button"
-                  onClick={addCustomSizeRow}
-                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-800"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Add Another Size
-                </button>
-              </div>
-            )}
+                );
+              })}
+            </div>
+
+            <button
+              type="button"
+              onClick={addPricingRow}
+              className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-orange-300 bg-orange-50 px-3.5 py-2 text-xs font-bold text-orange-800 hover:bg-orange-100"
+            >
+              <Plus className="h-4 w-4" />
+              Add Another Quantity / Price
+            </button>
           </div>
 
           {/* STEP 5: DISH PHOTO */}
@@ -1252,7 +1358,7 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 7: CUSTOMER NOTES & INITIAL AVAILABILITY */}
+          {/* STEP 7: CUSTOMER NOTES & AVAILABILITY */}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
               <input
@@ -1316,7 +1422,7 @@ export function MenuManagerWorkspace({
       )}
 
       {/* ==================================================================== */}
-      {/* LIVE MENU LIST (CLEAN ENGLISH + CLEAR ON/OFF STOCK SWITCH)           */}
+      {/* LIVE MENU LIST                                                       */}
       {/* ==================================================================== */}
       {dishes.length > 0 && (
         <section className="space-y-4">
@@ -1437,11 +1543,6 @@ export function MenuManagerWorkspace({
                         <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
                           {categoryNameMap.get(dish.category_id) || "Menu"}
                         </span>
-                        {dish.portion_label && (
-                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                            {dish.portion_label}
-                          </span>
-                        )}
                       </div>
 
                       <h3 className="mt-1 truncate text-base font-bold text-slate-900">
@@ -1494,7 +1595,7 @@ export function MenuManagerWorkspace({
                     </div>
                   </div>
 
-                  {/* Card Footer: Unmistakable ON/OFF Availability Switch + Edit/Delete */}
+                  {/* Card Footer: Sliding ON/OFF Stock Switch + Edit/Delete */}
                   <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <button
                       type="button"
@@ -1554,7 +1655,7 @@ export function MenuManagerWorkspace({
         </section>
       )}
 
-      {/* MANAGE CATEGORIES & SAVED EXTRAS (Clean English Only) */}
+      {/* MANAGE CATEGORIES & SAVED EXTRAS */}
       {(categories.length > 0 || activeAddOns.length > 0) && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <button
