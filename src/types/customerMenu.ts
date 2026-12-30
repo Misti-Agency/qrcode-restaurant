@@ -21,6 +21,9 @@ export interface CustomerRestaurantInfo {
   securityMode: SecurityMode;
   waiterCallEnabled: boolean;
   orderNotesEnabled: boolean;
+  payFirstEnabled: boolean;
+  upiId: string | null;
+  upiPayeeName: string | null;
 }
 
 export interface CustomerTableInfo {

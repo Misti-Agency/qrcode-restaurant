@@ -23,6 +23,8 @@ export interface LiveOrderCard {
   subtotal: number;
   customerNotes: string | null;
   rejectionReason: string | null;
+  paymentReference?: string | null;
+  isBilled?: boolean;
   securityModeUsed: string;
   riskScore: number;
   riskFlags: string[];

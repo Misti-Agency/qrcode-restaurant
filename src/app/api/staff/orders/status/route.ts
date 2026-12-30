@@ -3,6 +3,11 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import {
+  buildNextBillNumber,
+  calculateBillTotals,
+} from "@/lib/billing/billCalculator";
+import type { BillSnapshotItem } from "@/types/billing";
 
 const orderActionSchema = z.object({
   orderId: z.string().uuid("Invalid order ID.").optional(),
@@ -10,6 +15,7 @@ const orderActionSchema = z.object({
   action: z.enum([
     "approve",
     "verify_and_approve",
+    "confirm_payment_and_approve",
     "reject",
     "start_preparing",
     "mark_ready",
@@ -45,7 +51,6 @@ export async function PATCH(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
-    // Direct manual OTP verification by Cashier/Waiter/Owner for a table session
     if (action === "verify_session_otp") {
       if (!["owner", "cashier", "waiter"].includes(role)) {
         return NextResponse.json(
@@ -110,10 +115,10 @@ export async function PATCH(request: Request) {
       );
     }
 
-    // Enforce role-to-action authorization
     const roleAllowed: Record<string, string[]> = {
       approve: ["owner", "cashier"],
       verify_and_approve: ["owner", "cashier", "waiter"],
+      confirm_payment_and_approve: ["owner", "cashier"],
       reject: ["owner", "cashier"],
       start_preparing: ["owner", "kitchen"],
       mark_ready: ["owner", "kitchen"],
@@ -129,7 +134,26 @@ export async function PATCH(request: Request) {
 
     const { data: order } = await admin
       .from("orders")
-      .select("id, order_number, status, table_session_id")
+      .select(
+        `
+        id,
+        order_number,
+        status,
+        subtotal,
+        table_id,
+        table_session_id,
+        payment_reference,
+        order_items (
+          item_name_snapshot,
+          variant_name_snapshot,
+          quantity,
+          unit_price,
+          addons_total,
+          line_total,
+          addons_snapshot
+        )
+      `
+      )
       .eq("id", orderId)
       .eq("restaurant_id", restaurantId)
       .maybeSingle();
@@ -139,6 +163,130 @@ export async function PATCH(request: Request) {
         { error: "Order not found in your restaurant." },
         { status: 404 }
       );
+    }
+
+    // MODE 4 PAY-FIRST: Verify UPI Payment -> Create Paid Bill -> Send straight to Kitchen
+    if (action === "confirm_payment_and_approve") {
+      if (order.status !== "pending_payment") {
+        return NextResponse.json(
+          { error: `Order #${order.order_number} is not awaiting payment.` },
+          { status: 409 }
+        );
+      }
+
+      const [{ data: settings }, { count: recentCount }] = await Promise.all([
+        admin
+          .from("restaurant_settings")
+          .select("gst_enabled, tax_percent, service_charge_percent")
+          .eq("restaurant_id", restaurantId)
+          .maybeSingle(),
+        admin
+          .from("bills")
+          .select("id", { count: "exact", head: true })
+          .eq("restaurant_id", restaurantId)
+          .gte("created_at", new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString()),
+      ]);
+
+      const calc = calculateBillTotals({
+        subtotal: Number(order.subtotal) || 0,
+        discountAmount: 0,
+        serviceChargePercent: Number(settings?.service_charge_percent) || 0,
+        gstEnabled: Boolean(settings?.gst_enabled),
+        taxPercent: Number(settings?.tax_percent) || 0,
+      });
+
+      const billNumber = buildNextBillNumber(recentCount || 0);
+      const rawItems = Array.isArray(order.order_items) ? order.order_items : [];
+      const itemsSnapshot: BillSnapshotItem[] = rawItems.map((it) => {
+        const addonsArr = Array.isArray(it.addons_snapshot)
+          ? (it.addons_snapshot as Array<{ name?: string }>)
+          : [];
+        return {
+          itemName: it.item_name_snapshot,
+          variantName: it.variant_name_snapshot ?? null,
+          quantity: Number(it.quantity) || 1,
+          unitPrice: Number(it.unit_price) || 0,
+          addonsTotal: Number(it.addons_total) || 0,
+          addonsLabel: addonsArr.map((a) => a.name).filter(Boolean).join(", ") || null,
+          lineTotal: Number(it.line_total) || 0,
+        };
+      });
+
+      const nowIso = new Date().toISOString();
+      const { data: createdBill, error: billErr } = await admin
+        .from("bills")
+        .insert({
+          restaurant_id: restaurantId,
+          table_id: order.table_id,
+          table_session_id: order.table_session_id || null,
+          bill_number: billNumber,
+          subtotal: calc.subtotal,
+          discount_amount: 0,
+          service_charge_percent: calc.serviceChargePercent,
+          service_charge_amount: calc.serviceChargeAmount,
+          gst_enabled: calc.gstEnabled,
+          tax_percent: calc.taxPercent,
+          tax_amount: calc.taxAmount,
+          grand_total: calc.grandTotal,
+          payment_status: "paid",
+          payment_method: "counter_upi",
+          payment_reference: order.payment_reference || "Pay-First UPI",
+          paid_at: nowIso,
+          settled_by: guard.auth.userId,
+          items_snapshot: itemsSnapshot,
+          order_ids: [order.id],
+          notes: `Pay-First UPI Order #${order.order_number}`,
+        })
+        .select("id, bill_number")
+        .single();
+
+      if (billErr || !createdBill) {
+        return NextResponse.json(
+          { error: billErr?.message || "Failed to record paid bill." },
+          { status: 500 }
+        );
+      }
+
+      await admin
+        .from("orders")
+        .update({
+          status: "approved",
+          payment_status: "paid",
+          is_billed: true,
+          bill_id: createdBill.id,
+        })
+        .eq("id", order.id)
+        .eq("restaurant_id", restaurantId);
+
+      if (order.table_session_id) {
+        await admin
+          .from("table_sessions")
+          .update({ status: "verified", otp_verified_at: nowIso })
+          .eq("id", order.table_session_id)
+          .eq("restaurant_id", restaurantId);
+      }
+
+      await writeAuditLog({
+        restaurantId,
+        actorId: guard.auth.userId,
+        actorRole: role,
+        action: "order.pay_first_verified",
+        entityType: "order",
+        entityId: order.id,
+        metadata: {
+          orderNumber: order.order_number,
+          billNumber: createdBill.bill_number,
+          grandTotal: calc.grandTotal,
+          paymentReference: order.payment_reference || null,
+        },
+        ipAddress: getClientIpFromHeaders(request.headers),
+      });
+
+      return NextResponse.json({
+        ok: true,
+        status: "approved",
+        billNumber: createdBill.bill_number,
+      });
     }
 
     let nextStatus = order.status;

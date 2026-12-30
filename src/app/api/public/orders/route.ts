@@ -25,6 +25,7 @@ const createPublicOrderSchema = z.object({
   deviceId: z.string().trim().max(120).optional().nullable(),
   idempotencyKey: z.string().uuid().optional().nullable(),
   customerNotes: z.string().trim().max(300).optional().default(""),
+  paymentReference: z.string().trim().max(60).optional().nullable(),
   customerLat: z.number().min(-90).max(90).nullable().optional(),
   customerLng: z.number().min(-180).max(180).nullable().optional(),
   items: z.array(orderItemInputSchema).min(1, "Your cart is empty.").max(40),
@@ -59,7 +60,6 @@ export async function POST(request: Request) {
       );
     }
 
-    // Idempotency guard: if customer double-tapped on slow network, return existing order
     if (d.idempotencyKey) {
       const { data: dupOrder } = await admin
         .from("orders")
@@ -84,13 +84,15 @@ export async function POST(request: Request) {
           sessionToken: existingTok,
           requiresOtp: dupOrder.status === "pending_otp",
           customerMessageKey:
-            dupOrder.status === "approved"
-              ? "sentToKitchen"
-              : dupOrder.status === "needs_check"
-                ? "needsCheck"
-                : dupOrder.status === "pending_otp"
-                  ? "otpRequired"
-                  : "sentToCashier",
+            dupOrder.status === "pending_payment"
+              ? "pendingPayment"
+              : dupOrder.status === "approved"
+                ? "sentToKitchen"
+                : dupOrder.status === "needs_check"
+                  ? "needsCheck"
+                  : dupOrder.status === "pending_otp"
+                    ? "otpRequired"
+                    : "sentToCashier",
           order: {
             id: dupOrder.id,
             order_number: dupOrder.order_number,
@@ -126,11 +128,12 @@ export async function POST(request: Request) {
     const { data: settings } = await admin
       .from("restaurant_settings")
       .select(
-        "security_mode, auto_approve_after_verified, gps_radius_meters, allowed_wifi_ips, session_expiry_hours"
+        "security_mode, auto_approve_after_verified, gps_radius_meters, allowed_wifi_ips, session_expiry_hours, pay_first_enabled, upi_id"
       )
       .eq("restaurant_id", restaurant.id)
       .maybeSingle();
 
+    const payFirstActive = Boolean(settings?.pay_first_enabled && settings?.upi_id);
     const securityMode: SecurityMode =
       (settings?.security_mode as SecurityMode) || "simple_manual";
     const autoApproveAfterVerified = Boolean(settings?.auto_approve_after_verified);
@@ -321,27 +324,54 @@ export async function POST(request: Request) {
         (activeSession.status === "verified" || activeSession.otp_verified_at)
     );
 
-    const evalResult = evaluateOrderSecurity({
-      securityMode,
-      autoApproveAfterVerified,
-      sessionAlreadyVerified,
-      restaurantLat:
-        restaurant.latitude !== null ? Number(restaurant.latitude) : null,
-      restaurantLng:
-        restaurant.longitude !== null ? Number(restaurant.longitude) : null,
-      gpsRadiusMeters,
-      allowedWifiIps,
-      customerLat: d.customerLat ?? null,
-      customerLng: d.customerLng ?? null,
-      customerIp: clientIp,
-    });
+    // MODE 4: DIRECT PAY-FIRST OVERRIDES OTP/GPS FRICTION -> ROUTES TO PENDING PAYMENT
+    let orderStatus: string;
+    let requiresOtp = false;
+    let markSessionVerified = false;
+    let riskScore = 0;
+    let riskFlags: string[] = [];
+    let customerMessageKey = "sentToCashier";
+    let securityModeUsed: string = securityMode;
+
+    if (payFirstActive) {
+      orderStatus = "pending_payment";
+      requiresOtp = false;
+      markSessionVerified = false;
+      riskScore = 0;
+      riskFlags = d.paymentReference
+        ? ["pay_first_upi_ref_submitted"]
+        : ["pay_first_upi_awaiting_check"];
+      customerMessageKey = "pendingPayment";
+      securityModeUsed = "pay_first_upi";
+    } else {
+      const evalResult = evaluateOrderSecurity({
+        securityMode,
+        autoApproveAfterVerified,
+        sessionAlreadyVerified,
+        restaurantLat:
+          restaurant.latitude !== null ? Number(restaurant.latitude) : null,
+        restaurantLng:
+          restaurant.longitude !== null ? Number(restaurant.longitude) : null,
+        gpsRadiusMeters,
+        allowedWifiIps,
+        customerLat: d.customerLat ?? null,
+        customerLng: d.customerLng ?? null,
+        customerIp: clientIp,
+      });
+      orderStatus = evalResult.orderStatus;
+      requiresOtp = evalResult.requiresOtp;
+      markSessionVerified = evalResult.markSessionVerified;
+      riskScore = evalResult.riskScore;
+      riskFlags = evalResult.riskFlags;
+      customerMessageKey = evalResult.customerMessageKey;
+    }
 
     if (!activeSession) {
       const newToken = generateSessionToken();
-      const otpCode = evalResult.requiresOtp ? generate4DigitOtp() : null;
-      const initialStatus = evalResult.requiresOtp
+      const otpCode = requiresOtp ? generate4DigitOtp() : null;
+      const initialStatus = requiresOtp
         ? "pending_otp"
-        : evalResult.markSessionVerified
+        : markSessionVerified
           ? "verified"
           : "active";
 
@@ -354,7 +384,7 @@ export async function POST(request: Request) {
           device_id: d.deviceId || null,
           status: initialStatus,
           otp_code: otpCode,
-          otp_verified_at: evalResult.markSessionVerified ? nowIso : null,
+          otp_verified_at: markSessionVerified ? nowIso : null,
           otp_attempts: 0,
           last_ip: clientIp,
           last_lat: d.customerLat ?? null,
@@ -382,10 +412,10 @@ export async function POST(request: Request) {
       if (d.customerLng !== undefined && d.customerLng !== null) {
         sessionPatch.last_lng = d.customerLng;
       }
-      if (evalResult.requiresOtp && !activeSession.otp_code) {
+      if (requiresOtp && !activeSession.otp_code) {
         sessionPatch.otp_code = generate4DigitOtp();
         sessionPatch.status = "pending_otp";
-      } else if (evalResult.markSessionVerified && !activeSession.otp_verified_at) {
+      } else if (markSessionVerified && !activeSession.otp_verified_at) {
         sessionPatch.status = "verified";
         sessionPatch.otp_verified_at = nowIso;
       }
@@ -417,12 +447,15 @@ export async function POST(request: Request) {
         session_id: activeSession.id,
         idempotency_key: idempotencyKey,
         order_number: nextOrderNumber,
-        status: evalResult.orderStatus,
+        status: orderStatus,
         subtotal,
         customer_notes: d.customerNotes || null,
-        security_mode_used: securityMode,
-        risk_score: evalResult.riskScore,
-        risk_flags: evalResult.riskFlags,
+        security_mode_used: securityModeUsed,
+        risk_score: riskScore,
+        risk_flags: riskFlags,
+        payment_status: "unpaid",
+        payment_reference: d.paymentReference || null,
+        is_billed: false,
         customer_ip: clientIp,
         customer_lat: d.customerLat ?? null,
         customer_lng: d.customerLng ?? null,
@@ -466,9 +499,8 @@ export async function POST(request: Request) {
           orderNumber: createdOrder.order_number,
           tableNumber: table.table_number,
           status: createdOrder.status,
-          securityMode,
-          riskScore: evalResult.riskScore,
-          riskFlags: evalResult.riskFlags,
+          securityMode: securityModeUsed,
+          paymentReference: d.paymentReference || null,
           subtotal,
           itemsCount: preparedItems.length,
         },
@@ -482,8 +514,8 @@ export async function POST(request: Request) {
       {
         ok: true,
         sessionToken: activeSession.session_token,
-        requiresOtp: evalResult.requiresOtp,
-        customerMessageKey: evalResult.customerMessageKey,
+        requiresOtp,
+        customerMessageKey,
         order: createdOrder,
       },
       { status: 201 }

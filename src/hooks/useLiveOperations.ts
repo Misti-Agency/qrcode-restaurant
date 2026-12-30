@@ -24,7 +24,7 @@ export function useLiveOperations(
     new Set(
       initialData.orders
         .filter((o) =>
-          ["pending_otp", "needs_check", "pending_approval"].includes(o.status)
+          ["pending_payment", "pending_otp", "needs_check", "pending_approval"].includes(o.status)
         )
         .map((o) => o.id)
     )
@@ -79,7 +79,7 @@ export function useLiveOperations(
           if (boardRole === "cashier") {
             const incomingIds = next.orders
               .filter((o) =>
-                ["pending_otp", "needs_check", "pending_approval"].includes(
+                ["pending_payment", "pending_otp", "needs_check", "pending_approval"].includes(
                   o.status
                 )
               )
@@ -128,7 +128,7 @@ export function useLiveOperations(
         seenIncomingOrdersRef.current = new Set(
           next.orders
             .filter((o) =>
-              ["pending_otp", "needs_check", "pending_approval"].includes(
+              ["pending_payment", "pending_otp", "needs_check", "pending_approval"].includes(
                 o.status
               )
             )
@@ -185,6 +185,18 @@ export function useLiveOperations(
               event: "*",
               schema: "public",
               table: "table_sessions",
+              filter: `restaurant_id=eq.${restId}`,
+            },
+            () => {
+              refreshNow(true);
+            }
+          )
+          .on(
+            "postgres_changes",
+            {
+              event: "*",
+              schema: "public",
+              table: "bills",
               filter: `restaurant_id=eq.${restId}`,
             },
             () => {

@@ -109,7 +109,7 @@ async function TableQrMenuContent({ params }: TableQrPageProps) {
       admin
         .from("restaurant_settings")
         .select(
-          "currency_symbol, gst_enabled, tax_percent, service_charge_percent, default_language, security_mode, feature_flags, qr_design"
+          "currency_symbol, gst_enabled, tax_percent, service_charge_percent, default_language, security_mode, feature_flags, qr_design, pay_first_enabled, upi_id, upi_payee_name"
         )
         .eq("restaurant_id", restaurant.id)
         .maybeSingle(),
@@ -225,6 +225,9 @@ async function TableQrMenuContent({ params }: TableQrPageProps) {
         securityMode: (settings?.security_mode as SecurityMode) || "simple_manual",
         waiterCallEnabled: featureFlags.waiter_call !== false,
         orderNotesEnabled: featureFlags.order_notes !== false,
+        payFirstEnabled: Boolean(settings?.pay_first_enabled && settings?.upi_id),
+        upiId: settings?.upi_id ?? null,
+        upiPayeeName: settings?.upi_payee_name || restaurant.name,
       }}
       table={{
         id: table.id,

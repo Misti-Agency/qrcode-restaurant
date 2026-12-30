@@ -31,6 +31,7 @@ import {
   type CustomerUiKey,
 } from "@/lib/i18n/worldLanguages";
 import { TASTE_TAG_LABELS, type DietaryType } from "@/types/menu";
+import { UpiPayFirstBox } from "@/components/customer/UpiPayFirstBox";
 import type {
   CustomerAddOn,
   CustomerCategory,
@@ -168,6 +169,7 @@ export function CustomerMenuExperience({
   // Cart & Live Order state
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderNote, setOrderNote] = useState("");
+  const [upiPaymentRef, setUpiPaymentRef] = useState("");
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);
@@ -374,6 +376,11 @@ export function CustomerMenuExperience({
 
   function statusLabel(status: string): { label: string; badgeClass: string } {
     switch (status) {
+      case "pending_payment":
+        return {
+          label: tUi("statusPendingPayment"),
+          badgeClass: "bg-violet-100 text-violet-900 border-violet-300",
+        };
       case "pending_otp":
         return {
           label: tUi("statusPendingOtp"),
@@ -631,6 +638,7 @@ export function CustomerMenuExperience({
           deviceId,
           idempotencyKey: checkoutKeyRef.current,
           customerNotes: orderNote.trim(),
+          paymentReference: upiPaymentRef.trim() || null,
           customerLat: coords?.lat ?? null,
           customerLng: coords?.lng ?? null,
           items: cart.map((c) => ({
@@ -661,11 +669,14 @@ export function CustomerMenuExperience({
       checkoutKeyRef.current = null;
       setCart([]);
       setOrderNote("");
+      setUpiPaymentRef("");
       setShowCartDrawer(false);
       setOtpError(null);
       setOtpInput("");
 
-      if (data.customerMessageKey === "sentToKitchen") {
+      if (data.customerMessageKey === "pendingPayment") {
+        setOrderBanner(tUi("orderPendingPayment"));
+      } else if (data.customerMessageKey === "sentToKitchen") {
         setOrderBanner(tUi("orderPlacedKitchen"));
       } else if (data.customerMessageKey === "needsCheck") {
         setOrderBanner(tUi("orderNeedsCheck"));
@@ -1605,6 +1616,24 @@ export function CustomerMenuExperience({
               )}
             </div>
 
+            {cart.length > 0 && restaurant.payFirstEnabled && restaurant.upiId && (
+              <div className="px-4 pb-2">
+                <UpiPayFirstBox
+                  upiId={restaurant.upiId}
+                  payeeName={restaurant.upiPayeeName || restaurant.name}
+                  tableNumber={table.tableNumber}
+                  amount={estimatedGrandTotal}
+                  currencySymbol={restaurant.currencySymbol}
+                  paymentRef={upiPaymentRef}
+                  onPaymentRefChange={setUpiPaymentRef}
+                  title={tUi("payFirstTitle")}
+                  subtitle={tUi("payFirstSubtitle")}
+                  openAppLabel={tUi("openUpiAppBtn")}
+                  refPlaceholder={tUi("upiRefPlaceholder")}
+                />
+              </div>
+            )}
+
             {cart.length > 0 && (
               <div className="border-t border-slate-100 p-4">
                 <button
@@ -1617,7 +1646,7 @@ export function CustomerMenuExperience({
                   {placingOrder && <Loader2 className="h-4 w-4 animate-spin" />}
                   {placingOrder
                     ? tUi("placingOrder")
-                    : `${tUi("placeOrderBtn")} • ${fmtDec(estimatedGrandTotal)}`}
+                    : `${restaurant.payFirstEnabled && restaurant.upiId ? tUi("paidPlaceOrderBtn") : tUi("placeOrderBtn")} • ${fmtDec(estimatedGrandTotal)}`}
                 </button>
               </div>
             )}
