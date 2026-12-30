@@ -33,7 +33,7 @@ async function OwnerMenuContent() {
       supabase
         .from("menu_items")
         .select(
-          "id, category_id, name_en, name_gu, name_hi, description_en, description_gu, description_hi, portion_label, base_price, dietary_type, image_url, is_available, is_active, allow_addons, allow_instructions, sort_order"
+          "id, category_id, name_en, name_gu, name_hi, description_en, description_gu, description_hi, portion_label, taste_tags, base_price, dietary_type, image_url, is_available, is_active, allow_addons, allow_instructions, sort_order"
         )
         .eq("restaurant_id", restaurantId)
         .order("sort_order", { ascending: true })
@@ -92,6 +92,7 @@ async function OwnerMenuContent() {
     description_gu: item.description_gu,
     description_hi: item.description_hi,
     portion_label: item.portion_label ?? null,
+    taste_tags: Array.isArray(item.taste_tags) ? item.taste_tags : [],
     base_price: Number(item.base_price) || 0,
     dietary_type: item.dietary_type as DietaryType,
     image_url: item.image_url,
@@ -119,7 +120,7 @@ async function OwnerMenuContent() {
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
         title={auth.membership.restaurant.name}
-        subtitle="All-in-One Smart Menu Builder (Worldwide Catalog • Auto-Translate)"
+        subtitle="Smart Menu Manager (Worldwide Catalog)"
         userName={auth.fullName}
         roleBadge="OWNER"
         accentColor={auth.membership.restaurant.primaryColor}
@@ -140,7 +141,7 @@ export default function OwnerMenuPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center text-sm text-slate-500">
-          Loading Smart Menu Builder...
+          Loading Smart Menu Manager...
         </div>
       }
     >

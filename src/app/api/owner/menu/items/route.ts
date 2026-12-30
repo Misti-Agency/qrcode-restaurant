@@ -19,6 +19,7 @@ const baseDishSchema = z.object({
   name: z.string().trim().min(1, "Dish name is required.").max(120),
   description: z.string().trim().max(400).optional().nullable(),
   portionLabel: z.string().trim().max(40).optional().nullable(),
+  tasteTags: z.array(z.string().trim().min(1).max(30)).max(12).optional().default([]),
   basePrice: z.number().min(0, "Price cannot be negative.").max(100000),
   dietaryType: z.enum(["veg", "non_veg", "egg"]),
   imageUrl: z.string().url().optional().nullable().or(z.literal("")),
@@ -38,16 +39,12 @@ const quickToggleSchema = z.object({
 
 const fullUpdateItemSchema = baseDishSchema.extend({
   id: z.string().uuid("Invalid dish ID."),
-  manualNameGu: z.string().trim().max(120).optional().nullable(),
-  manualNameHi: z.string().trim().max(120).optional().nullable(),
-  useManualTranslations: z.boolean().optional().default(false),
 });
 
 const deleteItemSchema = z.object({
   id: z.string().uuid("Invalid dish ID."),
 });
 
-// Finds existing category for this restaurant OR creates & auto-translates it on the fly
 async function resolveOrCreateCategoryId(
   restaurantId: string,
   categoryName: string,
@@ -87,7 +84,6 @@ async function resolveOrCreateCategoryId(
     hi: cleanName,
   };
 
-  // Re-check against translated English name to avoid duplicates
   const matchEn = (existingList || []).find(
     (c) => c.name_en.trim().toLowerCase() === translated.en.trim().toLowerCase()
   );
@@ -153,6 +149,10 @@ export async function POST(request: Request) {
         ? Math.min(...d.variants.map((v) => v.price))
         : d.basePrice;
 
+    const uniqueTasteTags = Array.from(
+      new Set(d.tasteTags.map((t) => t.toLowerCase()))
+    );
+
     const { data: item, error: itemErr } = await admin
       .from("menu_items")
       .insert({
@@ -165,6 +165,7 @@ export async function POST(request: Request) {
         description_gu: descTr?.gu || null,
         description_hi: descTr?.hi || null,
         portion_label: d.portionLabel || null,
+        taste_tags: uniqueTasteTags,
         base_price: effectiveBasePrice,
         dietary_type: d.dietaryType,
         image_url: d.imageUrl || null,
@@ -237,9 +238,8 @@ export async function POST(request: Request) {
       metadata: {
         inputName: d.name,
         categoryName: d.categoryName,
+        tasteTags: uniqueTasteTags,
         basePrice: effectiveBasePrice,
-        allowAddons: d.allowAddons,
-        allowInstructions: d.allowInstructions,
       },
       ipAddress: getClientIpFromHeaders(request.headers),
     });
@@ -265,7 +265,7 @@ export async function PATCH(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
-    // Fast path: 1-tap Out-of-Stock toggle
+    // Fast path: 1-tap Available / Out-of-Stock toggle switch
     const quickParsed = quickToggleSchema.safeParse(body);
     if (quickParsed.success) {
       const { id, isAvailable } = quickParsed.data;
@@ -335,19 +335,22 @@ export async function PATCH(request: Request) {
         ? Math.min(...d.variants.map((v) => v.price))
         : d.basePrice;
 
+    const uniqueTasteTags = Array.from(
+      new Set(d.tasteTags.map((t) => t.toLowerCase()))
+    );
+
     const { error: updErr } = await admin
       .from("menu_items")
       .update({
         category_id: resolvedCategoryId,
         name_en: finalName.en,
-        name_gu:
-          d.useManualTranslations && d.manualNameGu ? d.manualNameGu : finalName.gu,
-        name_hi:
-          d.useManualTranslations && d.manualNameHi ? d.manualNameHi : finalName.hi,
+        name_gu: finalName.gu,
+        name_hi: finalName.hi,
         description_en: descTr?.en || null,
         description_gu: descTr?.gu || null,
         description_hi: descTr?.hi || null,
         portion_label: d.portionLabel || null,
+        taste_tags: uniqueTasteTags,
         base_price: effectiveBasePrice,
         dietary_type: d.dietaryType,
         image_url: d.imageUrl || null,
@@ -445,7 +448,7 @@ export async function PATCH(request: Request) {
       metadata: {
         inputName: d.name,
         categoryName: d.categoryName,
-        basePrice: effectiveBasePrice,
+        tasteTags: uniqueTasteTags,
       },
       ipAddress: getClientIpFromHeaders(request.headers),
     });

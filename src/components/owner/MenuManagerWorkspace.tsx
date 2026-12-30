@@ -6,8 +6,9 @@ import { useRouter } from "next/navigation";
 import {
   ChevronDown,
   ChevronUp,
+  Flame,
+  Globe,
   ImagePlus,
-  Languages,
   MessageSquareText,
   Pencil,
   Plus,
@@ -22,11 +23,13 @@ import {
   searchWorldwideDishes,
   searchWorldwideExtras,
 } from "@/lib/catalog/worldwideMenu";
-import type {
-  DietaryType,
-  MenuAddOnItem,
-  MenuCategoryItem,
-  MenuDishItem,
+import {
+  DISH_TASTE_TAGS,
+  TASTE_TAG_LABELS,
+  type DietaryType,
+  type MenuAddOnItem,
+  type MenuCategoryItem,
+  type MenuDishItem,
 } from "@/types/menu";
 
 interface MenuManagerWorkspaceProps {
@@ -83,15 +86,15 @@ export function MenuManagerWorkspace({
 
   // Live Menu filters
   const [selectedCategoryFilter, setSelectedCategoryFilter] = useState<string>("all");
+  const [selectedTagFilter, setSelectedTagFilter] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [togglingDishId, setTogglingDishId] = useState<string | null>(null);
   const [showManageDrawer, setShowManageDrawer] = useState(false);
 
-  // Unified Step-by-Step Dish Form State
+  // Step-by-Step Dish Form State
   const [showDishForm, setShowDishForm] = useState(dishes.length === 0);
   const [editingDishId, setEditingDishId] = useState<string | null>(null);
 
-  // Step 1: Category FIRST -> Step 2: Matching Dish Name
   const [categoryInput, setCategoryInput] = useState(categories[0]?.name_en || "");
   const [showCatDropdown, setShowCatDropdown] = useState(false);
   const [dishName, setDishName] = useState("");
@@ -99,10 +102,11 @@ export function MenuManagerWorkspace({
   const [dishDesc, setDishDesc] = useState("");
   const [dishPortion, setDishPortion] = useState("");
   const [dishDietary, setDishDietary] = useState<DietaryType>("veg");
+  const [dishTasteTags, setDishTasteTags] = useState<string[]>([]);
   const [dishImageUrl, setDishImageUrl] = useState("");
   const [dishAvailable, setDishAvailable] = useState(true);
 
-  // Step 3: Pricing
+  // Pricing Mode
   const [pricingMode, setPricingMode] = useState<PricingMode>("single");
   const [singlePrice, setSinglePrice] = useState("");
   const [halfPrice, setHalfPrice] = useState("");
@@ -111,7 +115,7 @@ export function MenuManagerWorkspace({
   const [fullVariantId, setFullVariantId] = useState<string | undefined>(undefined);
   const [customVariants, setCustomVariants] = useState<DraftVariant[]>([]);
 
-  // Step 5: Extras / Add-ons
+  // Extras / Add-ons
   const [allowAddons, setAllowAddons] = useState(true);
   const [selectedAddOnIds, setSelectedAddOnIds] = useState<string[]>(
     addOns.filter((a) => a.auto_attach).map((a) => a.id)
@@ -122,7 +126,7 @@ export function MenuManagerWorkspace({
   const [extraPriceInput, setExtraPriceInput] = useState("");
   const [addingExtra, setAddingExtra] = useState(false);
 
-  // Step 6: Customer Special Instructions
+  // Customer Instructions
   const [allowInstructions, setAllowInstructions] = useState(true);
 
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -144,6 +148,7 @@ export function MenuManagerWorkspace({
     setDishDesc("");
     setDishPortion("");
     setDishDietary("veg");
+    setDishTasteTags([]);
     setDishImageUrl("");
     setDishAvailable(true);
     setPricingMode("single");
@@ -169,6 +174,7 @@ export function MenuManagerWorkspace({
     setDishDesc(dish.description_en || "");
     setDishPortion(dish.portion_label || "");
     setDishDietary(dish.dietary_type);
+    setDishTasteTags(dish.taste_tags || []);
     setDishImageUrl(dish.image_url || "");
     setDishAvailable(dish.is_available);
     setAllowAddons(dish.allow_addons);
@@ -218,6 +224,14 @@ export function MenuManagerWorkspace({
 
     setShowDishForm(true);
     window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+
+  function toggleTasteTag(tagValue: string) {
+    setDishTasteTags((prev) =>
+      prev.includes(tagValue)
+        ? prev.filter((t) => t !== tagValue)
+        : [...prev, tagValue]
+    );
   }
 
   async function handleImageUpload(e: React.ChangeEvent<HTMLInputElement>) {
@@ -423,6 +437,7 @@ export function MenuManagerWorkspace({
       name: dishName.trim(),
       description: dishDesc.trim() || null,
       portionLabel: dishPortion.trim() || null,
+      tasteTags: dishTasteTags,
       basePrice: basePriceNumber,
       dietaryType: dishDietary,
       imageUrl: dishImageUrl || null,
@@ -446,7 +461,7 @@ export function MenuManagerWorkspace({
         setNotice({
           type: "ok",
           text: editingDishId
-            ? `"${dishName}" updated & auto-translated for EN / GU / HI!`
+            ? `"${dishName}" updated successfully!`
             : `"${dishName}" saved to menu! Tap + Add New Dish for your next item.`,
         });
         setShowDishForm(false);
@@ -462,6 +477,7 @@ export function MenuManagerWorkspace({
 
   async function handleQuickStockToggle(dish: MenuDishItem) {
     setTogglingDishId(dish.id);
+    setNotice(null);
     try {
       const res = await fetch("/api/owner/menu/items", {
         method: "PATCH",
@@ -472,7 +488,12 @@ export function MenuManagerWorkspace({
           isAvailable: !dish.is_available,
         }),
       });
-      if (res.ok) router.refresh();
+      if (res.ok) {
+        router.refresh();
+      } else {
+        const data = await res.json();
+        setNotice({ type: "err", text: data.error || "Could not update availability." });
+      }
     } finally {
       setTogglingDishId(null);
     }
@@ -536,22 +557,31 @@ export function MenuManagerWorkspace({
   const categoryNameMap = new Map(categories.map((c) => [c.id, c.name_en]));
   const addOnMap = new Map(activeAddOns.map((a) => [a.id, a]));
 
+  // Collect tags actually used in current menu for quick filter pills
+  const usedTags = Array.from(
+    new Set(dishes.flatMap((d) => d.taste_tags || []))
+  );
+
   const filteredDishes = dishes.filter((d) => {
     if (selectedCategoryFilter !== "all" && d.category_id !== selectedCategoryFilter) {
       return false;
     }
+    if (selectedTagFilter !== "all" && !(d.taste_tags || []).includes(selectedTagFilter)) {
+      return false;
+    }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
-      return (
-        d.name_en.toLowerCase().includes(q) ||
-        (d.name_gu && d.name_gu.toLowerCase().includes(q)) ||
-        (d.name_hi && d.name_hi.toLowerCase().includes(q))
-      );
+      const tagMatch = (d.taste_tags || []).some((t) => {
+        const label = (TASTE_TAG_LABELS[t] || t).toLowerCase();
+        return t.includes(q) || label.includes(q);
+      });
+      return d.name_en.toLowerCase().includes(q) || tagMatch;
     }
     return true;
   });
 
   const inStockCount = dishes.filter((d) => d.is_available).length;
+  const outOfStockCount = dishes.length - inStockCount;
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6">
@@ -563,8 +593,12 @@ export function MenuManagerWorkspace({
             <strong className="text-slate-900">{dishes.length}</strong>
           </div>
           <div>
-            <span className="text-slate-500">In Stock: </span>
+            <span className="text-slate-500">Available: </span>
             <strong className="text-emerald-700">{inStockCount}</strong>
+          </div>
+          <div>
+            <span className="text-slate-500">Out of Stock: </span>
+            <strong className="text-red-600">{outOfStockCount}</strong>
           </div>
           <div>
             <span className="text-slate-500">Categories: </span>
@@ -586,14 +620,14 @@ export function MenuManagerWorkspace({
         </button>
       </div>
 
-      {/* Info Banner */}
+      {/* Global Info Banner (Clean English Only) */}
       <div className="flex items-start gap-2.5 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-3 text-xs text-blue-900">
-        <Languages className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
+        <Globe className="mt-0.5 h-4 w-4 shrink-0 text-blue-600" />
         <p>
-          <strong>Simple 1-Page Menu Builder:</strong> Pick a Category in Step 1,
-          then Step 2 automatically shows matching dishes for that category (or
-          type any spelling like <em>&ldquo;nudools&rdquo;</em> /{" "}
-          <em>&ldquo;panir&rdquo;</em>). Gujarati &amp; Hindi auto-translate on save.
+          <strong>Worldwide Smart Menu:</strong> Pick a Category, choose or type
+          any dish, tag its taste (<strong>Hot, Cold, Spicy, Sweet</strong>) so
+          guests can filter easily, and toggle dish availability ON/OFF anytime
+          in 1 tap. Customer language switching runs automatically on QR menus.
         </p>
       </div>
 
@@ -623,7 +657,7 @@ export function MenuManagerWorkspace({
                 {editingDishId ? "Edit Dish" : "Add New Dish (Step by Step)"}
               </h2>
               <p className="text-xs text-slate-500">
-                Follow steps 1 to 6 below — Category &amp; Dish stay automatically matched.
+                All-in-one form — Category, Dish, Taste Tags, Pricing, Photo &amp; Extras.
               </p>
             </div>
             {dishes.length > 0 && (
@@ -639,7 +673,7 @@ export function MenuManagerWorkspace({
 
           {/* STEP 1 & STEP 2: CATEGORY FIRST -> MATCHING DISH NAME */}
           <div className="grid gap-4 sm:grid-cols-2">
-            {/* STEP 1: CATEGORY FIRST */}
+            {/* STEP 1: CATEGORY */}
             <div className="relative">
               <label className="block text-sm font-bold text-slate-800">
                 1. Select Category * (Or type your own)
@@ -655,7 +689,7 @@ export function MenuManagerWorkspace({
                     setCategoryInput(e.target.value);
                     setShowCatDropdown(true);
                   }}
-                  placeholder="Pick e.g. Pizza, Burgers, Noodles, Punjabi..."
+                  placeholder="Pick e.g. Soups, Pizza, Burgers, Noodles..."
                   className="w-full rounded-xl border border-slate-300 py-2.5 pl-3.5 pr-9 text-sm outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
                 />
                 {categoryInput && (
@@ -690,7 +724,6 @@ export function MenuManagerWorkspace({
                         type="button"
                         onMouseDown={() => {
                           setCategoryInput(catName);
-                          // Clear old dish suggestion if switching category on a brand new dish
                           if (!editingDishId) {
                             setDishName("");
                           }
@@ -742,7 +775,7 @@ export function MenuManagerWorkspace({
               </div>
             </div>
 
-            {/* STEP 2: MATCHING DISH NAME */}
+            {/* STEP 2: DISH NAME */}
             <div className="relative sm:col-span-2">
               <label className="block text-sm font-bold text-slate-800">
                 2. Dish Name *{" "}
@@ -789,7 +822,7 @@ export function MenuManagerWorkspace({
                 <div className="absolute z-20 mt-1 max-h-60 w-full overflow-y-auto rounded-xl border border-slate-200 bg-white shadow-lg">
                   <div className="sticky top-0 border-b border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold text-slate-500">
                     {dishName.trim()
-                      ? `Matching Dishes (${dishSuggestions.length}) — tapping also syncs Category & Veg/Non-Veg`
+                      ? `Matching Dishes (${dishSuggestions.length}) — tapping syncs Category & Food Type`
                       : categoryInput.trim()
                         ? `Popular ${categoryInput.trim()} Dishes`
                         : "Popular Worldwide Dishes"}
@@ -801,7 +834,6 @@ export function MenuManagerWorkspace({
                       onMouseDown={() => {
                         setDishName(item.name);
                         setDishDietary(item.dietary);
-                        // ALWAYS sync category to match the chosen dish!
                         setCategoryInput(item.category);
                         setShowDishDropdown(false);
                       }}
@@ -846,10 +878,44 @@ export function MenuManagerWorkspace({
             </div>
           </div>
 
-          {/* STEP 3: QUANTITY & PRICING */}
+          {/* STEP 3: TASTE & SERVING STYLE TAGS (HOT, COLD, SPICY, SWEET...) */}
+          <div className="rounded-xl border border-slate-200 p-4">
+            <div className="flex items-center gap-2">
+              <Flame className="h-4 w-4 text-orange-600" />
+              <p className="text-sm font-bold text-slate-900">
+                3. Dish Taste &amp; Serving Style (Optional — tap all that apply)
+              </p>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Helps customers instantly filter when they search for &ldquo;Hot&rdquo;,
+              &ldquo;Cold&rdquo;, &ldquo;Spicy&rdquo;, or &ldquo;Sweet&rdquo; on the QR menu.
+            </p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {DISH_TASTE_TAGS.map((tag) => {
+                const selected = dishTasteTags.includes(tag.value);
+                return (
+                  <button
+                    key={tag.value}
+                    type="button"
+                    onClick={() => toggleTasteTag(tag.value)}
+                    className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+                      selected
+                        ? "border-orange-600 bg-orange-600 text-white shadow-2xs"
+                        : "border-slate-200 bg-slate-50 text-slate-700 hover:border-orange-300 hover:bg-orange-50"
+                    }`}
+                  >
+                    {selected ? "✓ " : "+ "}
+                    {tag.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* STEP 4: QUANTITY & PRICING */}
           <div className="rounded-xl border border-slate-200 p-4">
             <p className="text-sm font-bold text-slate-900">
-              3. Quantity &amp; Pricing *
+              4. Quantity &amp; Pricing *
             </p>
             <div className="mt-2.5 grid grid-cols-3 gap-2">
               {[
@@ -991,7 +1057,7 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 4: DISH PHOTO */}
+          {/* STEP 5: DISH PHOTO */}
           <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
             <div className="flex flex-wrap items-center gap-4">
               {dishImageUrl ? (
@@ -1007,7 +1073,7 @@ export function MenuManagerWorkspace({
               )}
               <div className="flex-1 space-y-1.5">
                 <p className="text-sm font-bold text-slate-900">
-                  4. Dish Photo (Optional — add now or later)
+                  5. Dish Photo (Optional — add now or later)
                 </p>
                 <p className="text-xs text-slate-500">JPG, PNG, WebP up to 2 MB.</p>
                 <div className="flex flex-wrap gap-2 pt-0.5">
@@ -1040,7 +1106,7 @@ export function MenuManagerWorkspace({
             </div>
           </div>
 
-          {/* STEP 5: EXTRAS / ADD-ONS */}
+          {/* STEP 6: EXTRAS / ADD-ONS */}
           <div className="rounded-xl border border-slate-200 p-4">
             <label className="flex cursor-pointer items-start gap-3">
               <input
@@ -1059,7 +1125,7 @@ export function MenuManagerWorkspace({
               />
               <div>
                 <p className="text-sm font-bold text-slate-900">
-                  5. Allow Extra Items / Add-ons on this dish (Optional)
+                  6. Allow Extra Items / Add-ons on this dish (Optional)
                 </p>
                 <p className="text-xs text-slate-500">
                   Checked = customers can add extras (e.g. Extra Onion 50g — ₹40).
@@ -1102,7 +1168,6 @@ export function MenuManagerWorkspace({
                   </div>
                 )}
 
-                {/* Inline Quick Add Extra */}
                 <div className="rounded-xl bg-slate-50 p-3.5">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-800">
                     <Sparkles className="h-3.5 w-3.5 text-orange-600" />
@@ -1187,7 +1252,7 @@ export function MenuManagerWorkspace({
             )}
           </div>
 
-          {/* STEP 6: CUSTOMER INSTRUCTIONS + STOCK */}
+          {/* STEP 7: CUSTOMER NOTES & INITIAL AVAILABILITY */}
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-slate-200 p-3.5">
               <input
@@ -1199,11 +1264,10 @@ export function MenuManagerWorkspace({
               <div>
                 <p className="flex items-center gap-1.5 text-sm font-bold text-slate-900">
                   <MessageSquareText className="h-4 w-4 text-orange-600" />
-                  6. Customer Cooking Note on QR Menu
+                  Customer Cooking Note on QR Menu
                 </p>
                 <p className="text-xs text-slate-500">
-                  Customers can write notes under this dish (e.g., &ldquo;Less spicy,
-                  no onion&rdquo;).
+                  Customers can type custom requests (e.g., &ldquo;Less spicy, no onion&rdquo;).
                 </p>
               </div>
             </label>
@@ -1217,10 +1281,10 @@ export function MenuManagerWorkspace({
               />
               <div>
                 <p className="text-sm font-bold text-slate-900">
-                  Dish is In Stock Right Now
+                  Available / In Stock Right Now
                 </p>
                 <p className="text-xs text-slate-500">
-                  Toggle In Stock / Out of Stock anytime in 1 tap.
+                  You can switch it ON or OFF anytime from the dish card below.
                 </p>
               </div>
             </label>
@@ -1233,7 +1297,7 @@ export function MenuManagerWorkspace({
               className="rounded-xl bg-orange-600 px-6 py-3 text-sm font-semibold text-white hover:bg-orange-700 disabled:opacity-60"
             >
               {savingDish
-                ? "Saving & Translating..."
+                ? "Saving Dish..."
                 : editingDishId
                   ? "Save Dish Changes"
                   : "Save Dish to Menu"}
@@ -1251,170 +1315,246 @@ export function MenuManagerWorkspace({
         </form>
       )}
 
-      {/* LIVE MENU CARDS */}
+      {/* ==================================================================== */}
+      {/* LIVE MENU LIST (CLEAN ENGLISH + CLEAR ON/OFF STOCK SWITCH)           */}
+      {/* ==================================================================== */}
       {dishes.length > 0 && (
         <section className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-3.5">
-            <div className="flex flex-wrap gap-1.5">
-              <button
-                type="button"
-                onClick={() => setSelectedCategoryFilter("all")}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                  selectedCategoryFilter === "all"
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700"
-                }`}
-              >
-                All ({dishes.length})
-              </button>
-              {categories.map((c) => (
+          <div className="space-y-3 rounded-2xl border border-slate-200 bg-white p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap gap-1.5">
                 <button
-                  key={c.id}
                   type="button"
-                  onClick={() => setSelectedCategoryFilter(c.id)}
+                  onClick={() => setSelectedCategoryFilter("all")}
                   className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
-                    selectedCategoryFilter === c.id
+                    selectedCategoryFilter === "all"
                       ? "bg-slate-900 text-white"
                       : "bg-slate-100 text-slate-700"
                   }`}
                 >
-                  {c.name_en} ({dishes.filter((d) => d.category_id === c.id).length})
+                  All ({dishes.length})
                 </button>
-              ))}
+                {categories.map((c) => (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => setSelectedCategoryFilter(c.id)}
+                    className={`rounded-lg px-3 py-1.5 text-xs font-semibold ${
+                      selectedCategoryFilter === c.id
+                        ? "bg-slate-900 text-white"
+                        : "bg-slate-100 text-slate-700"
+                    }`}
+                  >
+                    {c.name_en} ({dishes.filter((d) => d.category_id === c.id).length})
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search dish or taste (e.g. hot, spicy)..."
+                  className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs outline-none focus:border-orange-500"
+                />
+              </div>
             </div>
 
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search dish..."
-                className="w-full rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-xs outline-none focus:border-orange-500"
-              />
-            </div>
+            {usedTags.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5">
+                <span className="text-[11px] font-semibold text-slate-500">
+                  Filter by Taste:
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setSelectedTagFilter("all")}
+                  className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                    selectedTagFilter === "all"
+                      ? "bg-orange-600 text-white"
+                      : "bg-slate-100 text-slate-700"
+                  }`}
+                >
+                  All Tastes
+                </button>
+                {usedTags.map((t) => (
+                  <button
+                    key={t}
+                    type="button"
+                    onClick={() => setSelectedTagFilter(t)}
+                    className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
+                      selectedTagFilter === t
+                        ? "bg-orange-600 text-white"
+                        : "bg-orange-50 text-orange-800 hover:bg-orange-100"
+                    }`}
+                  >
+                    {TASTE_TAG_LABELS[t] || t}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            {filteredDishes.map((dish) => (
-              <div
-                key={dish.id}
-                className={`flex gap-3.5 rounded-2xl border bg-white p-4 transition ${
-                  dish.is_available
-                    ? "border-slate-200"
-                    : "border-red-200 bg-red-50/30 opacity-85"
-                }`}
-              >
-                {dish.image_url ? (
-                  <img
-                    src={dish.image_url}
-                    alt={dish.name_en}
-                    className="h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover"
-                  />
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => openEditDishForm(dish)}
-                    className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-500 hover:border-orange-400 hover:text-orange-600"
-                  >
-                    <ImagePlus className="h-5 w-5" />
-                    Add Photo
-                  </button>
-                )}
-
-                <div className="flex min-w-0 flex-1 flex-col justify-between">
-                  <div>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <DietaryBadge type={dish.dietary_type} />
-                      <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                        {categoryNameMap.get(dish.category_id) || "Menu"}
-                      </span>
-                      {dish.portion_label && (
-                        <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
-                          {dish.portion_label}
-                        </span>
-                      )}
-                    </div>
-                    <h3 className="mt-1 truncate text-base font-bold text-slate-900">
-                      {dish.name_en}
-                    </h3>
-                    {(dish.name_gu || dish.name_hi) && (
-                      <p className="truncate text-[11px] text-slate-500">
-                        Auto: {[dish.name_gu, dish.name_hi].filter(Boolean).join(" • ")}
-                      </p>
-                    )}
-
-                    {dish.variants.length > 0 ? (
-                      <div className="mt-1.5 flex flex-wrap gap-1.5">
-                        {dish.variants.map((v) => (
-                          <span
-                            key={v.id}
-                            className="rounded-lg bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-700"
-                          >
-                            {v.name_en}: {currencySymbol}
-                            {Number(v.price).toFixed(0)}
-                          </span>
-                        ))}
-                      </div>
+          {filteredDishes.length === 0 ? (
+            <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-sm text-slate-500">
+              No dishes match your search or filter.
+            </div>
+          ) : (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {filteredDishes.map((dish) => (
+                <div
+                  key={dish.id}
+                  className={`flex flex-col justify-between gap-3 rounded-2xl border bg-white p-4 transition ${
+                    dish.is_available
+                      ? "border-slate-200"
+                      : "border-red-200 bg-red-50/40"
+                  }`}
+                >
+                  <div className="flex gap-3.5">
+                    {dish.image_url ? (
+                      <img
+                        src={dish.image_url}
+                        alt={dish.name_en}
+                        className={`h-24 w-24 shrink-0 rounded-xl border border-slate-200 object-cover ${
+                          dish.is_available ? "" : "grayscale opacity-65"
+                        }`}
+                      />
                     ) : (
-                      <p className="mt-1 text-sm font-bold text-orange-600">
-                        {currencySymbol}
-                        {Number(dish.base_price).toFixed(2)}
-                      </p>
+                      <button
+                        type="button"
+                        onClick={() => openEditDishForm(dish)}
+                        className="flex h-24 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-slate-300 bg-slate-50 text-[10px] font-semibold text-slate-500 hover:border-orange-400 hover:text-orange-600"
+                      >
+                        <ImagePlus className="h-5 w-5" />
+                        Add Photo
+                      </button>
                     )}
 
-                    <div className="mt-1.5 flex flex-wrap gap-1.5 text-[10px] text-slate-500">
-                      <span>
-                        {dish.allow_addons
-                          ? `Extras ON (${dish.addOnIds.filter((id) => addOnMap.has(id)).length})`
-                          : "No Extras"}
-                      </span>
-                      <span>&bull;</span>
-                      <span>
-                        {dish.allow_instructions ? "Customer Note ON" : "Note OFF"}
-                      </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <DietaryBadge type={dish.dietary_type} />
+                        <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                          {categoryNameMap.get(dish.category_id) || "Menu"}
+                        </span>
+                        {dish.portion_label && (
+                          <span className="rounded-md bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                            {dish.portion_label}
+                          </span>
+                        )}
+                      </div>
+
+                      <h3 className="mt-1 truncate text-base font-bold text-slate-900">
+                        {dish.name_en}
+                      </h3>
+
+                      {dish.taste_tags && dish.taste_tags.length > 0 && (
+                        <div className="mt-1 flex flex-wrap gap-1">
+                          {dish.taste_tags.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 ring-1 ring-amber-200"
+                            >
+                              {TASTE_TAG_LABELS[t] || t}
+                            </span>
+                          ))}
+                        </div>
+                      )}
+
+                      {dish.variants.length > 0 ? (
+                        <div className="mt-1.5 flex flex-wrap gap-1.5">
+                          {dish.variants.map((v) => (
+                            <span
+                              key={v.id}
+                              className="rounded-lg bg-orange-50 px-2 py-0.5 text-xs font-bold text-orange-700"
+                            >
+                              {v.name_en}: {currencySymbol}
+                              {Number(v.price).toFixed(0)}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-1 text-sm font-bold text-orange-600">
+                          {currencySymbol}
+                          {Number(dish.base_price).toFixed(2)}
+                        </p>
+                      )}
+
+                      <div className="mt-1.5 flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+                        <span>
+                          {dish.allow_addons
+                            ? `Extras ON (${dish.addOnIds.filter((id) => addOnMap.has(id)).length})`
+                            : "No Extras"}
+                        </span>
+                        <span>&bull;</span>
+                        <span>
+                          {dish.allow_instructions ? "Customer Note ON" : "Note OFF"}
+                        </span>
+                      </div>
                     </div>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {/* Card Footer: Unmistakable ON/OFF Availability Switch + Edit/Delete */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={dish.is_available}
                       disabled={togglingDishId === dish.id}
                       onClick={() => handleQuickStockToggle(dish)}
-                      className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                        dish.is_available
-                          ? "bg-emerald-100 text-emerald-800 hover:bg-emerald-200"
-                          : "bg-red-100 text-red-700 hover:bg-red-200"
-                      }`}
+                      className="inline-flex items-center gap-2.5 rounded-xl px-1 py-1 text-left transition disabled:opacity-60"
                     >
-                      {dish.is_available ? "● In Stock" : "○ Out of Stock"}
+                      <span
+                        className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                          dish.is_available ? "bg-emerald-500" : "bg-red-400"
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4 w-4 transform rounded-full bg-white shadow-xs transition-transform ${
+                            dish.is_available ? "translate-x-6" : "translate-x-1"
+                          }`}
+                        />
+                      </span>
+                      <span
+                        className={`text-xs font-bold ${
+                          dish.is_available ? "text-emerald-700" : "text-red-700"
+                        }`}
+                      >
+                        {togglingDishId === dish.id
+                          ? "Updating..."
+                          : dish.is_available
+                            ? "Available (In Stock)"
+                            : "Out of Stock (OFF)"}
+                      </span>
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openEditDishForm(dish)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      Edit / Photo
-                    </button>
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditDishForm(dish)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Edit / Photo
+                      </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleDeleteDish(dish)}
-                      className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteDish(dish)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-red-700 hover:bg-red-50"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      {/* MANAGE CATEGORIES & SAVED EXTRAS */}
+      {/* MANAGE CATEGORIES & SAVED EXTRAS (Clean English Only) */}
       {(categories.length > 0 || activeAddOns.length > 0) && (
         <section className="rounded-2xl border border-slate-200 bg-white p-4">
           <button
@@ -1446,12 +1586,7 @@ export function MenuManagerWorkspace({
                       key={cat.id}
                       className="flex items-center justify-between gap-2 py-2 text-xs"
                     >
-                      <div>
-                        <p className="font-semibold text-slate-900">{cat.name_en}</p>
-                        <p className="text-[11px] text-slate-500">
-                          {[cat.name_gu, cat.name_hi].filter(Boolean).join(" • ")}
-                        </p>
-                      </div>
+                      <p className="font-semibold text-slate-900">{cat.name_en}</p>
                       <div className="flex gap-1.5">
                         <button
                           type="button"
@@ -1483,7 +1618,7 @@ export function MenuManagerWorkspace({
                 </h4>
                 {activeAddOns.length === 0 ? (
                   <p className="mt-2 text-xs text-slate-500">
-                    No extras saved yet. Add one inside Step 5 of the dish form.
+                    No extras saved yet. Add one inside Step 6 of the dish form.
                   </p>
                 ) : (
                   <div className="mt-2 divide-y divide-slate-100">
@@ -1492,19 +1627,14 @@ export function MenuManagerWorkspace({
                         key={a.id}
                         className="flex items-center justify-between gap-2 py-2 text-xs"
                       >
-                        <div>
-                          <p className="font-semibold text-slate-900">
-                            {a.name_en}
-                            {a.portion_label ? ` (${a.portion_label})` : ""} —{" "}
-                            <span className="text-orange-600">
-                              +{currencySymbol}
-                              {Number(a.price).toFixed(0)}
-                            </span>
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {[a.name_gu, a.name_hi].filter(Boolean).join(" • ")}
-                          </p>
-                        </div>
+                        <p className="font-semibold text-slate-900">
+                          {a.name_en}
+                          {a.portion_label ? ` (${a.portion_label})` : ""} —{" "}
+                          <span className="text-orange-600">
+                            +{currencySymbol}
+                            {Number(a.price).toFixed(0)}
+                          </span>
+                        </p>
                         <button
                           type="button"
                           onClick={() => handleDeleteAddon(a)}
