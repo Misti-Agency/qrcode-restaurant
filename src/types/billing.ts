@@ -58,7 +58,12 @@ export interface RestaurantBillingProfile {
   name: string;
   phone: string | null;
   address: string | null;
+  countryCode?: string;
+  currencyCode?: string;
   currencySymbol: string;
+  timezone?: string;
+  taxLabel?: string;
+  taxIdLabel?: string;
   gstEnabled: boolean;
   taxPercent: number;
   serviceChargePercent: number;

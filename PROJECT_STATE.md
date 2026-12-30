@@ -2,18 +2,16 @@
 
 ## Current Status
 - Completed:
-  - Phases 0–7: Foundation, Multi-tenant RLS, Auth & Unique Permanent Usernames, Super Admin Oversight + Live Sales Charts, Smart Menu Manager + 3-Sheet Excel Sync, Custom Branded QR Studio (4 templates, center name/logo, fixed `Powered by Misti Agency` footer, PNG & A4 PDF), 52+ World Languages Customer Menu & Cart, Live Orders & 3 Anti-Fake Security Modes (OTP / GPS+WiFi / Manual), Real-Time Operations (Cashier Queue with GPS Map Pin, Dark Kitchen Display Board, Waiter Floor Board, Web Audio Chimes)
-  - Phase 8 (Table Billing, GST Invoices, Thermal Receipts & Mode 4 Direct Pay-First UPI):
-    - Migration `0012` (`bills` complete invoice columns, `orders.bill_id/is_billed/payment_status/payment_reference`, `pending_payment` lifecycle state, `restaurant_settings` Pay-First UPI & GSTIN fields, Realtime on `bills`)
-    - `GET/POST /api/staff/bills`: Consolidates all unbilled orders per table into 1 GST/Service-Charge bill with optional Discount, settles via Cash / Online UPI / Card (feeding Cashier Today-Only split & Owner/Super Admin Sales Charts), auto-resolves table waiter calls, and resets the table session for the next guest
-    - `src/lib/billing/receiptPrinter.ts`: 80mm Thermal POS Receipt print view + downloadable PDF invoice with fixed `Powered by Misti Agency` footer
-    - `/cashier` upgraded with **Table Billing & Receipts** tab + **Mode 4 Pay-First UPI** (`Payment Verified → Send to Kitchen` auto-logging paid UPI bills)
-    - `/owner/billing` (`OWNER_NAV_ITEMS`): Owner toggle for **Mode 4 Direct Pay-First (UPI Before Kitchen)**, Cafe UPI ID with live QR preview, GSTIN, Receipt Footer, and settled invoice history with Reprint/PDF
-    - Customer Cart upgraded with `UpiPayFirstBox` (live UPI QR + mobile UPI app deep-link + optional UTR reference) when Pay-First mode is enabled
-- Next Up: Phase 9 (Final Security Hardening, Production Polish, Mobile PWA / Vercel Deployment & Go-Live Checklist)
+  - Phases 0–7: Foundation, Multi-tenant RLS, Auth & Unique Permanent Usernames, Super Admin Oversight + Live Sales Charts, Smart Menu Manager + 3-Sheet Excel Sync, Custom Branded QR Studio (fixed `Powered by Misti Agency` footer), 52+ World Languages Customer Menu & Cart, Live Orders & 3 Anti-Fake Security Modes (OTP / GPS+WiFi / Manual), Real-Time Operations (Cashier Queue with GPS Pin, Dark Kitchen Display Board, Waiter Board, Web Audio Chimes)
+  - Phase 8 + 8.5 (Global Multi-Currency, Table Billing, Thermal/PDF Receipts, Direct BYOK Payment Gateways & Customer Pay Bill at Table):
+    - Migration `0012` & `0013`: Global locale settings (`country_code`, `currency_code`, `currency_symbol`, `timezone`, `tax_label`, `tax_id_label`), AES-256-GCM encrypted BYOK gateway keys (`payment_gateway` = `razorpay` | `stripe` | `none`), `bills` full invoice schema
+    - Super Admin Global Locale Control (`/admin/locales` + `PATCH /api/admin/restaurants/locale`): 1-click presets for India (INR ₹ / GST), US (USD $ / Sales Tax), UAE (AED / VAT), UK (GBP £ / VAT), Europe (EUR € / VAT), Canada, Australia, Singapore, Saudi Arabia — automatically applied across Menu, Excel, QR Menu, Receipts & Checkout
+    - Owner Direct Gateway & Billing Page (`/owner/billing`): Connect Cafe's own Razorpay or Stripe API keys (100% money goes straight to restaurant bank; Misti Agency only collects subscription), Mode 4 Pay-First UPI option, Tax/Service Charge, Thermal Print & PDF Reprint
+    - Customer "Pay Bill at Table" (`GET /api/public/bill`, `POST /api/public/bill/pay`, `POST /api/public/bill/verify`, `CustomerPayBillModal`): Floating `Pay Bill` button after ordering with combined itemized bill, Direct Razorpay Popup / Stripe Checkout / UPI QR + **Pay Cash / Card at Counter** button + instant verified PDF Receipt download
+- Next Up: Phase 9 (Final Security Hardening, Legal Policy Pages for Merchant Gateway Approval, Vercel Production Deployment & Go-Live Checklist)
 
 ## Key Architectural Decisions
-- Bill settlement strictly recalculates subtotal, discount, service charge, and GST server-side from unbilled DB orders; client-supplied totals are never trusted.
-- Settling a bill inserts a `payment_status = 'paid'` record into `bills` with `payment_method` in `('cash', 'counter_upi', 'counter_card')` so Cashier Today-Only Counter Collection and Owner/Super Admin sales charts update immediately.
-- Mode 4 Direct Pay-First works immediately with any Indian UPI ID (zero gateway KYC delay) via live UPI QR + deep-link + 1-tap Cashier verification.
+- Pure SaaS Subscription + BYOK Direct-to-Merchant Gateway architecture eliminates Payment Aggregator / escrow compliance risk for Misti Agency.
+- Zero external gateway SDK bloat: Razorpay Orders + HMAC-SHA256 verification and Stripe Checkout Sessions run via native server `fetch` + `node:crypto`, with keys encrypted at rest via AES-256-GCM (`src/lib/security/secretVault.ts`).
+- Every customer bill supports both Online Gateway and Cash-at-Counter settlement, keeping Cashier Today's Counter Collection and Owner/Super Admin Live Sales Charts in real-time sync.
 - Delivery Preference: Direct terminal `cat << 'EOF' > ...` commands.

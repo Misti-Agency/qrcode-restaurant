@@ -32,6 +32,8 @@ import {
 } from "@/lib/i18n/worldLanguages";
 import { TASTE_TAG_LABELS, type DietaryType } from "@/types/menu";
 import { UpiPayFirstBox } from "@/components/customer/UpiPayFirstBox";
+import { CustomerPayBillModal, type CustomerTableBillSummary } from "@/components/customer/CustomerPayBillModal";
+import type { RestaurantBillingProfile, SettledBillRecord } from "@/types/billing";
 import type {
   CustomerAddOn,
   CustomerCategory,
@@ -170,6 +172,10 @@ export function CustomerMenuExperience({
   const [cart, setCart] = useState<CartItem[]>([]);
   const [orderNote, setOrderNote] = useState("");
   const [upiPaymentRef, setUpiPaymentRef] = useState("");
+  const [showPayBillModal, setShowPayBillModal] = useState(false);
+  const [tableBillSummary, setTableBillSummary] = useState<CustomerTableBillSummary | null>(null);
+  const [billProfile, setBillProfile] = useState<RestaurantBillingProfile | null>(null);
+  const [lastPaidReceipt, setLastPaidReceipt] = useState<SettledBillRecord | null>(null);
   const [showCartDrawer, setShowCartDrawer] = useState(false);
   const [placingOrder, setPlacingOrder] = useState(false);
   const [cartError, setCartError] = useState<string | null>(null);

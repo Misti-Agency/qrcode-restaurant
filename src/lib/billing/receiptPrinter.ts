@@ -9,6 +9,8 @@ const FIXED_AGENCY_FOOTER = "Powered by Misti Agency";
 function formatPaymentLabel(method: string): string {
   if (method === "cash") return "CASH";
   if (method === "counter_upi" || method === "online_upi") return "ONLINE / UPI";
+  if (method === "razorpay") return "RAZORPAY ONLINE";
+  if (method === "stripe") return "STRIPE ONLINE";
   if (method === "counter_card") return "CARD";
   return method.toUpperCase();
 }
@@ -37,7 +39,7 @@ export function printThermalReceipt(
 
   const sym = profile.currencySymbol || "₹";
   const dt = new Date(bill.paidAt).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
+    timeZone: profile.timezone || "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -94,7 +96,7 @@ export function printThermalReceipt(
     <div style="font-size:16px;font-weight:bold;">${escapeHtml(profile.name.toUpperCase())}</div>
     ${profile.address ? `<div style="font-size:11px;">${escapeHtml(profile.address)}</div>` : ""}
     ${profile.phone ? `<div style="font-size:11px;">Ph: ${escapeHtml(profile.phone)}</div>` : ""}
-    ${profile.gstin ? `<div style="font-size:11px;font-weight:bold;">GSTIN: ${escapeHtml(profile.gstin)}</div>` : ""}
+    ${profile.gstin ? `<div style="font-size:11px;font-weight:bold;">${escapeHtml(profile.taxIdLabel || "GSTIN")}: ${escapeHtml(profile.gstin)}</div>` : ""}
   </div>
   <div class="line"></div>
   <div class="row"><span>Bill No:</span><strong>${escapeHtml(bill.billNumber)}</strong></div>
@@ -118,7 +120,7 @@ export function printThermalReceipt(
   <div class="row"><span>Subtotal</span><span>${sym}${bill.subtotal.toFixed(2)}</span></div>
   ${bill.discountAmount > 0 ? `<div class="row"><span>Discount</span><span>-${sym}${bill.discountAmount.toFixed(2)}</span></div>` : ""}
   ${bill.serviceChargeAmount > 0 ? `<div class="row"><span>Service Chg (${bill.serviceChargePercent}%)</span><span>${sym}${bill.serviceChargeAmount.toFixed(2)}</span></div>` : ""}
-  ${bill.taxAmount > 0 ? `<div class="row"><span>GST / Tax (${bill.taxPercent}%)</span><span>${sym}${bill.taxAmount.toFixed(2)}</span></div>` : ""}
+  ${bill.taxAmount > 0 ? `<div class="row"><span>${profile.taxLabel || "GST"} (${bill.taxPercent}%)</span><span>${sym}${bill.taxAmount.toFixed(2)}</span></div>` : ""}
   <div class="line"></div>
   <div class="row grand"><span>GRAND TOTAL</span><span>${sym}${bill.grandTotal.toFixed(2)}</span></div>
   <div class="line"></div>
@@ -178,7 +180,7 @@ export function downloadBillPdf(
   }
   if (profile.gstin) {
     doc.setFont("helvetica", "bold");
-    doc.text(`GSTIN: ${profile.gstin}`, cx, y, { align: "center" });
+    doc.text(`${profile.taxIdLabel || "GSTIN"}: ${profile.gstin}`, cx, y, { align: "center" });
     y += 4;
   }
 
@@ -196,7 +198,7 @@ export function downloadBillPdf(
   doc.setFont("helvetica", "normal");
   doc.setFontSize(7.5);
   const dt = new Date(bill.paidAt).toLocaleString("en-IN", {
-    timeZone: "Asia/Kolkata",
+    timeZone: profile.timezone || "Asia/Kolkata",
     day: "2-digit",
     month: "short",
     year: "numeric",
@@ -256,7 +258,7 @@ export function downloadBillPdf(
   }
   if (bill.taxAmount > 0) {
     printRow(
-      `GST / Tax (${bill.taxPercent}%)`,
+      `${profile.taxLabel || "GST"} (${bill.taxPercent}%)`,
       `${sym}${bill.taxAmount.toFixed(2)}`
     );
   }

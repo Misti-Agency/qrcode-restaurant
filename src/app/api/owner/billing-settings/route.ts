@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { encryptGatewaySecret } from "@/lib/security/secretVault";
 
 const billingSettingsSchema = z.object({
   payFirstEnabled: z.boolean(),
@@ -22,6 +23,13 @@ const billingSettingsSchema = z.object({
   serviceChargePercent: z.number().min(0).max(30),
   gstin: z.string().trim().max(25).optional().nullable(),
   billFooterNote: z.string().trim().max(180).optional().nullable(),
+  // BYOK Direct Payment Gateway
+  paymentGateway: z.enum(["none", "razorpay", "stripe"]).default("none"),
+  gatewayMode: z.enum(["test", "live"]).default("test"),
+  gatewayKeyId: z.string().trim().max(140).optional().nullable(),
+  gatewayKeySecret: z.string().trim().max(200).optional().nullable(),
+  allowTableOnlinePay: z.boolean().default(true),
+  allowTableCashPay: z.boolean().default(true),
 });
 
 export async function PATCH(request: Request) {
@@ -54,19 +62,66 @@ export async function PATCH(request: Request) {
     const restaurantId = guard.auth.membership.restaurantId;
     const admin = createAdminSupabaseClient();
 
+    // Check existing encrypted secret so owner doesn't have to re-type secret on every save
+    const { data: currentSettings } = await admin
+      .from("restaurant_settings")
+      .select("gateway_key_secret_enc")
+      .eq("restaurant_id", restaurantId)
+      .maybeSingle();
+
+    if (d.paymentGateway !== "none") {
+      if (!d.gatewayKeyId) {
+        return NextResponse.json(
+          {
+            error: `Please enter your ${
+              d.paymentGateway === "razorpay"
+                ? "Razorpay Key ID (rzp_...)"
+                : "Stripe Publishable Key (pk_...)"
+            }.`,
+          },
+          { status: 400 }
+        );
+      }
+      if (!d.gatewayKeySecret && !currentSettings?.gateway_key_secret_enc) {
+        return NextResponse.json(
+          {
+            error: `Please enter your ${
+              d.paymentGateway === "razorpay"
+                ? "Razorpay Key Secret"
+                : "Stripe Secret Key (sk_...)"
+            }.`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const patch: Record<string, unknown> = {
+      pay_first_enabled: d.payFirstEnabled,
+      upi_id: d.upiId || null,
+      upi_payee_name: d.upiPayeeName || null,
+      gst_enabled: d.gstEnabled,
+      tax_percent: d.taxPercent,
+      service_charge_percent: d.serviceChargePercent,
+      gstin: d.gstin ? d.gstin.toUpperCase() : null,
+      bill_footer_note:
+        d.billFooterNote || "Thank you for dining with us! Visit again.",
+      payment_gateway: d.paymentGateway,
+      gateway_mode: d.gatewayMode,
+      gateway_key_id: d.paymentGateway === "none" ? null : d.gatewayKeyId || null,
+      allow_table_online_pay: d.allowTableOnlinePay,
+      allow_table_cash_pay: d.allowTableCashPay,
+    };
+
+    if (d.paymentGateway === "none") {
+      patch.gateway_key_secret_enc = null;
+    } else if (d.gatewayKeySecret && d.gatewayKeySecret.trim().length > 0) {
+      patch.gateway_key_secret_enc = encryptGatewaySecret(d.gatewayKeySecret);
+    }
+
     const { error } = await admin
       .from("restaurant_settings")
-      .update({
-        pay_first_enabled: d.payFirstEnabled,
-        upi_id: d.upiId || null,
-        upi_payee_name: d.upiPayeeName || null,
-        gst_enabled: d.gstEnabled,
-        tax_percent: d.taxPercent,
-        service_charge_percent: d.serviceChargePercent,
-        gstin: d.gstin ? d.gstin.toUpperCase() : null,
-        bill_footer_note:
-          d.billFooterNote || "Thank you for dining with us! Visit again.",
-      })
+      .update(patch)
       .eq("restaurant_id", restaurantId);
 
     if (error) {
@@ -77,15 +132,15 @@ export async function PATCH(request: Request) {
       restaurantId,
       actorId: guard.auth.userId,
       actorRole: "owner",
-      action: "billing.settings_updated",
+      action: "billing.gateway_settings_updated",
       entityType: "restaurant_settings",
       entityId: restaurantId,
       metadata: {
         payFirstEnabled: d.payFirstEnabled,
-        upiId: d.upiId || null,
-        gstEnabled: d.gstEnabled,
-        taxPercent: d.taxPercent,
-        serviceChargePercent: d.serviceChargePercent,
+        paymentGateway: d.paymentGateway,
+        gatewayMode: d.gatewayMode,
+        allowTableOnlinePay: d.allowTableOnlinePay,
+        allowTableCashPay: d.allowTableCashPay,
       },
       ipAddress: getClientIpFromHeaders(request.headers),
     });

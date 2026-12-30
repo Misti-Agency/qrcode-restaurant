@@ -53,7 +53,7 @@ function addPayment(
   method: string | null,
   amount: number
 ) {
-  if (method === "counter_upi") {
+  if ((method === "counter_upi" || method === "online_upi" || method === "razorpay" || method === "stripe")) {
     target.counter_upi += amount;
   } else if (method === "counter_card") {
     target.counter_card += amount;
@@ -207,7 +207,7 @@ export function computeCashierTodaySplit(
     const grand = Number(b.grand_total) || 0;
     split.todayTotal += grand;
     split.todayBillsCount += 1;
-    if (b.payment_method === "counter_upi") {
+    if ((b.payment_method === "counter_upi" || b.payment_method === "online_upi" || b.payment_method === "razorpay" || b.payment_method === "stripe")) {
       split.counter_upi += grand;
     } else if (b.payment_method === "counter_card") {
       split.counter_card += grand;

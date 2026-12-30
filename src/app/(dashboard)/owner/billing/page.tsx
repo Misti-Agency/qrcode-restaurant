@@ -4,6 +4,10 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { BillingSettingsWorkspace } from "@/components/owner/BillingSettingsWorkspace";
 import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
+import {
+  decryptGatewaySecret,
+  maskSecretTail,
+} from "@/lib/security/secretVault";
 import type {
   BillSnapshotItem,
   RestaurantBillingProfile,
@@ -26,7 +30,7 @@ async function OwnerBillingContent() {
     admin
       .from("restaurant_settings")
       .select(
-        "currency_symbol, gst_enabled, tax_percent, service_charge_percent, gstin, bill_footer_note, pay_first_enabled, upi_id, upi_payee_name"
+        "country_code, currency_code, currency_symbol, timezone, tax_label, tax_id_label, gst_enabled, tax_percent, service_charge_percent, gstin, bill_footer_note, pay_first_enabled, upi_id, upi_payee_name, payment_gateway, gateway_mode, gateway_key_id, gateway_key_secret_enc, allow_table_online_pay, allow_table_cash_pay"
       )
       .eq("restaurant_id", restaurantId)
       .maybeSingle(),
@@ -68,7 +72,12 @@ async function OwnerBillingContent() {
     name: restRes.data?.name || auth.membership.restaurant.name,
     phone: restRes.data?.phone ?? null,
     address: restRes.data?.address ?? null,
+    countryCode: settings?.country_code || "IN",
+    currencyCode: settings?.currency_code || "INR",
     currencySymbol: settings?.currency_symbol || "₹",
+    timezone: settings?.timezone || "Asia/Kolkata",
+    taxLabel: settings?.tax_label || "GST",
+    taxIdLabel: settings?.tax_id_label || "GSTIN",
     gstEnabled: Boolean(settings?.gst_enabled),
     taxPercent: Number(settings?.tax_percent) || 0,
     serviceChargePercent: Number(settings?.service_charge_percent) || 0,
@@ -78,6 +87,18 @@ async function OwnerBillingContent() {
     payFirstEnabled: Boolean(settings?.pay_first_enabled),
     upiId: settings?.upi_id ?? null,
     upiPayeeName: settings?.upi_payee_name ?? null,
+  };
+
+  const plainSecret = decryptGatewaySecret(settings?.gateway_key_secret_enc);
+  const gatewayConfig = {
+    paymentGateway:
+      (settings?.payment_gateway as "none" | "razorpay" | "stripe") || "none",
+    gatewayMode: (settings?.gateway_mode as "test" | "live") || "test",
+    gatewayKeyId: settings?.gateway_key_id || "",
+    hasSecret: Boolean(settings?.gateway_key_secret_enc),
+    maskedSecret: maskSecretTail(plainSecret),
+    allowTableOnlinePay: settings?.allow_table_online_pay !== false,
+    allowTableCashPay: settings?.allow_table_cash_pay !== false,
   };
 
   const recentBills: SettledBillRecord[] = (billsRes.data || []).map((b) => {
@@ -115,13 +136,17 @@ async function OwnerBillingContent() {
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
         title={auth.membership.restaurant.name}
-        subtitle="Billing, GST Invoices & Direct Pay-First UPI Settings"
+        subtitle="Direct Payment Gateway (BYOK), Billing & Tax Settings"
         userName={auth.fullName}
         roleBadge="OWNER"
         accentColor={auth.membership.restaurant.primaryColor}
         navItems={OWNER_NAV_ITEMS}
       />
-      <BillingSettingsWorkspace profile={profile} recentBills={recentBills} />
+      <BillingSettingsWorkspace
+        profile={profile}
+        recentBills={recentBills}
+        gatewayConfig={gatewayConfig}
+      />
     </div>
   );
 }
@@ -131,7 +156,7 @@ export default function OwnerBillingPage() {
     <Suspense
       fallback={
         <div className="p-8 text-center text-sm text-slate-500">
-          Loading Billing &amp; UPI Settings...
+          Loading Billing &amp; Gateway Settings...
         </div>
       }
     >
