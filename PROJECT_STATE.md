@@ -1,12 +1,12 @@
 # Misti Agency — Global SaaS Super Admin Control Center (PROJECT_STATE.md)
 
 ## Current Status
-- Existing Restaurant SaaS (Phases 0–8.5): 100% Preserved & Operational (Owner Dashboard, Smart Menu Manager + Excel Sync, Branded QR Studio, 52+ Languages Customer QR Menu, Anti-Fake Security Modes, Real-Time Cashier/Kitchen/Waiter Boards, Table Billing + Thermal/PDF Receipts, Direct BYOK Razorpay/Stripe Gateways & Customer Pay Bill at Table).
+- Existing Restaurant SaaS (Phases 0–8.5): 100% Preserved & Operational.
 - Enterprise Super Admin Control Center Rollout:
-  - **PHASE 1 COMPLETED:**
-    - Migration `0014`: Permanent sequential IDs (`MST-REST-000001`, `MST-BR-000001`), extended business/location metadata on `restaurants`, `restaurant_owners`, `restaurant_branches`, `restaurant_documents`, `restaurant_registration_drafts`, `subscriptions`, `subscription_payments`, and private `restaurant-docs` storage bucket.
-    - Enterprise MISTI AGENCY Sidebar Shell (`AdminEnterpriseShell.tsx` + `src/app/(admin)/admin/layout.tsx`) in White / Navy / Blue / Cyan theme.
-    - Real-DB Global Super Admin Dashboard (`/admin` + `GET /api/admin/dashboard`) with 8 date filters, all restaurant status KPIs, infrastructure footprint, strict financial separation (Misti Agency MRR/ARR vs Restaurant Food-Order Metadata), live DB/API latency health, and recent admin/restaurant activity feeds.
-    - Complete Restaurant Management (`/admin/restaurants` & `/admin/restaurants/[id]`): 5-tab A–Z profile (Business/Location, Owner Details, Multi-Branch Manager, Secure One-Time Password Setup Link with zero plaintext storage, and Registration Documents verification).
-    - 8-Step Add Restaurant Wizard (`/admin/restaurants/new`) with draft save/resume + shared backend registration service supporting both Super Admin creation and Public Self-Registration (`POST /api/public/restaurant-register`).
-- **NEXT UP — PHASE 2:** Misti Agency — Restaurant Data Vault (complete A–Z searchable digital business history timeline) & Multi-Format Export Center (PDF, Excel, CSV, JSON with audit trail & download history).
+  - **PHASE 1 COMPLETED:** Enterprise MISTI AGENCY Sidebar Shell, Real-DB Global Dashboard (`/admin`) with 8 date filters & live health, Complete Restaurant Management (`MST-REST-000001`, Multi-Branch `MST-BR-000001`, Owner Details, Documents, Secure Password Setup Link), and 8-Step Add Restaurant Wizard with draft persistence + public self-registration API.
+  - **PHASE 2 COMPLETED:**
+    - Migration `0015`: Tamper-resistant append-only trigger on `audit_logs`, automatic `menu_item_versions` (price/availability/archive history), automatic `qr_history` (QR generation/rotation/activation), `order_status_history` trigger, `refunds`, `support_tickets` (`MST-TKT-000001`), and `data_export_jobs`.
+    - **MISTI AGENCY — Restaurant Data Vault (`/admin/vault` + `GET /api/admin/vault/[id]`):** Complete searchable A–Z digital business history across Timeline + all 11 modules (Profile/Docs, Orders, Financials strictly separated from subscriptions, Menu/Price History, Branches, Tables & QR History, Staff, Customers, Subscriptions, Support, Tamper-Resistant Audit Logs).
+    - **Authorized Export Center (`/admin/exports` + `/api/admin/exports` + `/api/admin/exports/[jobId]/download`):** Real server-generated **PDF, Excel (`.xlsx`), CSV, and JSON** exports across 14 report types with mandatory audit reason, 24-hour expiring download links, download counter, and export access logs.
+    - **Tenant-Isolated Owner Self-Export (`/owner/exports` + `/api/owner/exports`):** Owners can export their own orders, sales, tax invoices, payments, menu, and staff records with strict restaurant isolation.
+- **NEXT UP — PHASE 3:** Subscriptions & Plan Management (Free Trial, Monthly, Yearly, Custom Plans, Country Pricing, Coupons, Renewals, Failed Payments & Subscription Invoices), Dual Payment Gateways (Misti Agency Subscription Gateway vs Restaurant Customer Gateways: Stripe/Razorpay/PayPal/Adyen), and Full Global Country, ISO 4217 Currency & Exchange Rate Engine (3 separate currencies).

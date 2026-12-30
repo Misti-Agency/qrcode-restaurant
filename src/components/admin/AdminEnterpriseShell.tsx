@@ -7,6 +7,9 @@ import {
   Activity,
   Building2,
   CreditCard,
+  Database,
+  Download,
+  History,
   Globe2,
   LayoutDashboard,
   LogOut,
@@ -29,6 +32,14 @@ const NAV_SECTIONS = [
       { label: "Global Dashboard", href: "/admin", icon: LayoutDashboard, exact: true },
       { label: "Restaurant Management", href: "/admin/restaurants", icon: Building2, exact: false },
       { label: "Add Restaurant Wizard", href: "/admin/restaurants/new", icon: PlusCircle, exact: true },
+    ],
+  },
+  {
+    title: "RESTAURANT DATA VAULT",
+    items: [
+      { label: "Restaurant Data Vault", href: "/admin/vault", icon: Database, exact: false },
+      { label: "Business Timeline", href: "/admin/vault?tab=timeline", icon: History, exact: false },
+      { label: "Export Center (PDF/XLSX)", href: "/admin/exports", icon: Download, exact: false },
     ],
   },
   {
@@ -144,7 +155,7 @@ export function AdminEnterpriseShell({
             Enterprise Rollout
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-slate-300">
-            Phase 1 Active &bull; Zero-Trust Multi-Tenant
+            Phase 2 Active &bull; Zero-Trust Multi-Tenant
           </p>
         </div>
 

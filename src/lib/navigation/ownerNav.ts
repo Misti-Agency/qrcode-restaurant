@@ -5,6 +5,7 @@ export const OWNER_NAV_ITEMS: HeaderNavItem[] = [
   { label: "Menu Manager", href: "/owner/menu" },
   { label: "Tables & QR", href: "/owner/tables" },
   { label: "Billing & UPI", href: "/owner/billing" },
+  { label: "Exports", href: "/owner/exports" },
   { label: "Cashier Monitor", href: "/cashier" },
   { label: "Kitchen Monitor", href: "/kitchen" },
   { label: "Waiter Monitor", href: "/waiter" },

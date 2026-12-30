@@ -163,6 +163,12 @@ export default async function AdminRestaurantsDirectoryPage() {
                       >
                         Manage A–Z
                       </Link>
+                      <Link
+                        href={`/admin/vault?restaurantId=${r.id}`}
+                        className="ml-1.5 inline-flex items-center rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-extrabold text-blue-700 hover:bg-blue-100"
+                      >
+                        Data Vault
+                      </Link>
                     </td>
                   </tr>
                 );
