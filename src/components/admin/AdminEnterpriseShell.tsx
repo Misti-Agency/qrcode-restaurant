@@ -6,11 +6,13 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   Activity,
   Building2,
+  Coins,
   CreditCard,
   Database,
   Download,
-  History,
   Globe2,
+  History,
+  Layers,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -35,6 +37,20 @@ const NAV_SECTIONS = [
     ],
   },
   {
+    title: "GLOBAL CONFIGURATION",
+    items: [
+      { label: "Countries, Currencies & Rates", href: "/admin/countries-currencies", icon: Coins, exact: false },
+      { label: "Per-Cafe Locales & Keys", href: "/admin/locales", icon: Globe2, exact: false },
+    ],
+  },
+  {
+    title: "BUSINESS MANAGEMENT",
+    items: [
+      { label: "Subscriptions & Invoices", href: "/admin/subscriptions", icon: Layers, exact: false },
+      { label: "Dual Payment Gateways", href: "/admin/gateways", icon: CreditCard, exact: false },
+    ],
+  },
+  {
     title: "RESTAURANT DATA VAULT",
     items: [
       { label: "Restaurant Data Vault", href: "/admin/vault", icon: Database, exact: false },
@@ -43,16 +59,9 @@ const NAV_SECTIONS = [
     ],
   },
   {
-    title: "GLOBAL CONFIGURATION",
-    items: [
-      { label: "Countries, Currencies & Gateways", href: "/admin/locales", icon: Globe2, exact: false },
-    ],
-  },
-  {
     title: "LIVE PLATFORM MONITOR",
     items: [
       { label: "System & Activity Feed", href: "/admin#activities", icon: Activity, exact: false },
-      { label: "Gateway Separation Check", href: "/admin/locales", icon: CreditCard, exact: false },
     ],
   },
 ];
@@ -78,7 +87,7 @@ export function AdminEnterpriseShell({
   }
 
   function isActive(href: string, exact: boolean) {
-    if (href.includes("#")) return false;
+    if (href.includes("#") || href.includes("?")) return false;
     if (exact) return pathname === href;
     if (href === "/admin/restaurants" && pathname === "/admin/restaurants/new") {
       return false;
@@ -88,7 +97,6 @@ export function AdminEnterpriseShell({
 
   const sidebarContent = (
     <div className="flex h-full flex-col bg-[#0b1220] text-slate-200">
-      {/* BRAND */}
       <div className="flex items-center justify-between border-b border-slate-800 px-5 py-4">
         <Link href="/admin" className="flex items-center gap-2.5">
           <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-md">
@@ -112,14 +120,13 @@ export function AdminEnterpriseShell({
         </button>
       </div>
 
-      {/* NAV GROUPS */}
-      <nav className="flex-1 space-y-6 overflow-y-auto px-3 py-5">
+      <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
         {NAV_SECTIONS.map((sec) => (
           <div key={sec.title}>
             <p className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-slate-500">
               {sec.title}
             </p>
-            <div className="mt-2 space-y-1">
+            <div className="mt-1.5 space-y-1">
               {sec.items.map((item) => {
                 const Icon = item.icon;
                 const active = isActive(item.href, item.exact);
@@ -128,7 +135,7 @@ export function AdminEnterpriseShell({
                     key={`${sec.title}-${item.label}`}
                     href={item.href}
                     onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-xs font-bold transition ${
+                    className={`flex items-center gap-2.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
                       active
                         ? "bg-blue-600 text-white shadow-sm"
                         : "text-slate-300 hover:bg-slate-800/80 hover:text-white"
@@ -148,14 +155,13 @@ export function AdminEnterpriseShell({
         ))}
       </nav>
 
-      {/* PHASE PROGRESS BADGE & ADMIN FOOTER */}
       <div className="border-t border-slate-800 p-4">
         <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-3">
           <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400">
             Enterprise Rollout
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-slate-300">
-            Phase 2 Active &bull; Zero-Trust Multi-Tenant
+            Phase 3 Active &bull; Global SaaS Billing
           </p>
         </div>
 
@@ -182,12 +188,10 @@ export function AdminEnterpriseShell({
 
   return (
     <div className="flex min-h-screen bg-slate-50">
-      {/* DESKTOP FIXED SIDEBAR */}
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
 
-      {/* MOBILE DRAWER */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 flex lg:hidden">
           <div className="w-72 max-w-[85vw]">{sidebarContent}</div>
@@ -198,7 +202,6 @@ export function AdminEnterpriseShell({
         </div>
       )}
 
-      {/* MAIN CONTENT COLUMN */}
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="sticky top-0 z-30 flex items-center justify-between border-b border-slate-200 bg-white/95 px-4 py-3 backdrop-blur-sm lg:px-6">
           <div className="flex items-center gap-3">
@@ -219,15 +222,13 @@ export function AdminEnterpriseShell({
             </div>
           </div>
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/admin/restaurants/new"
-              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700"
-            >
-              <PlusCircle className="h-3.5 w-3.5" />
-              New Restaurant
-            </Link>
-          </div>
+          <Link
+            href="/admin/restaurants/new"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700"
+          >
+            <PlusCircle className="h-3.5 w-3.5" />
+            New Restaurant
+          </Link>
         </header>
 
         <div className="flex-1 p-4 lg:p-6">{children}</div>
