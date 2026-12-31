@@ -1,3 +1,4 @@
+import SiteActions from "@/components/marketing/SiteActions";
 import { StructuredData } from "@/components/seo/StructuredData";
 import type { Metadata, Viewport } from "next";
 import {
@@ -117,6 +118,7 @@ export default function RootLayout({
       <body className="min-h-screen bg-slate-50 font-sans text-slate-900 antialiased">
         <StructuredData />
         {children}
+              <SiteActions />
       </body>
     </html>
   );

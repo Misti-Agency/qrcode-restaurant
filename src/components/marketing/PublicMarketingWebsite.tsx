@@ -110,7 +110,7 @@ const FEATURES = [
   {
     icon: ShieldCheck,
     title: "3 Anti-Fake Order Security Modes",
-    desc: "Stop prank orders completely with Table Staff OTP, Smart GPS + Cafe WiFi verification, or 1-Tap Counter Approval.",
+    desc: "Reduce prank orders with Table Staff OTP, Smart GPS + Cafe WiFi verification, or 1-Tap Counter Approval.",
   },
   {
     icon: BellRing,
@@ -213,7 +213,7 @@ export function PublicMarketingWebsite({
     "- Total Tables: ",
     "- WhatsApp / WhatsApp Number or Username: ",
     "",
-    "Please share my private demo/trial portal link and login credentials on Email & WhatsApp.",
+    "Please share my private demo/trial portal link and login credentials on Email.",
     "",
     "Thank you!",
   ].join("\n");
@@ -355,7 +355,7 @@ export function PublicMarketingWebsite({
 
           {/* EMAIL HELPER BAR (FOR DESKTOP CHROME USERS WITHOUT MAIL APP) */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-400">
-            <span>No credit card required &bull; Private portal delivered via Email & WhatsApp &amp; Email</span>
+            <span>No credit card required &bull; Private portal delivered via Email &amp; Email</span>
             <span>&bull;</span>
             <a
               href={gmailTrialHref}
@@ -460,8 +460,8 @@ export function PublicMarketingWebsite({
               },
               {
                 step: "02",
-                title: "Receive Private Access on Email & WhatsApp",
-                desc: "Once confirmed, we deliver your private restaurant portal link, unique Login ID, and secure password setup link via Email & WhatsApp and Email.",
+                title: "Receive Private Access on Email",
+                desc: "Once confirmed, we deliver your private restaurant portal link, unique Login ID, and secure password setup link via Email.",
               },
               {
                 step: "03",
