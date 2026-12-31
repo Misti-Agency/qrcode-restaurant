@@ -19,6 +19,7 @@ import {
   Layers,
   LayoutDashboard,
   LifeBuoy,
+  Megaphone,
   Link2,
   Lock,
   LogOut,
@@ -94,6 +95,7 @@ const NAV_SECTIONS = [
     title: "PLATFORM & GROWTH",
     items: [
       { label: "Support CRM & Read-Only View", href: "/admin/support", icon: LifeBuoy, exact: false },
+      { label: "Owner Notifications", href: "/admin/notifications", icon: Megaphone, exact: false },
       { label: "Domains & White-Label", href: "/admin/domains", icon: Link2, exact: false },
       { label: "Growth, Leads & Referrals", href: "/admin/growth", icon: TrendingUp, exact: false },
     ],

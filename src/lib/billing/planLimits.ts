@@ -165,3 +165,31 @@ export async function checkFeatureAccess(
   }
   return { allowed: true };
 }
+
+export async function checkBranchLimit(
+  restaurantId: string
+): Promise<{ allowed: true } | { allowed: false; error: string }> {
+  const limits = await getRestaurantPlanLimits(restaurantId);
+  if (limits.featureFlags.multi_branch === false || limits.maxBranches === 1) {
+    return {
+      allowed: false,
+      error: `Your ${limits.planName} supports 1 Restaurant Branch only. Upgrade to Enterprise Plan to open and manage multiple branches.`,
+    };
+  }
+  if (limits.maxBranches === null) return { allowed: true };
+
+  const admin = createAdminSupabaseClient();
+  const { count } = await admin
+    .from("restaurant_branches")
+    .select("id", { count: "exact", head: true })
+    .eq("restaurant_id", restaurantId)
+    .neq("status", "closed");
+
+  if ((count || 0) >= limits.maxBranches) {
+    return {
+      allowed: false,
+      error: `Your ${limits.planName} allows up to ${limits.maxBranches} active branches. Contact Misti Agency to expand your branch quota.`,
+    };
+  }
+  return { allowed: true };
+}

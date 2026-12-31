@@ -2,12 +2,17 @@ import { Suspense } from "react";
 import { requireRestaurantRolePage } from "@/lib/auth/guards";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { OwnerExportWorkspace } from "@/components/owner/OwnerExportWorkspace";
+import { PlanLockedView } from "@/components/owner/PlanLockedView";
 import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
+import { getRestaurantPlanLimits } from "@/lib/billing/planLimits";
 
 export const dynamic = "force-dynamic";
 
 async function OwnerExportsContent() {
   const auth = await requireRestaurantRolePage(["owner"]);
+  const limits = await getRestaurantPlanLimits(auth.membership.restaurantId);
+  const allowed = limits.featureFlags.data_export !== false;
+
   return (
     <div className="min-h-screen bg-slate-50">
       <DashboardHeader
@@ -18,7 +23,16 @@ async function OwnerExportsContent() {
         accentColor={auth.membership.restaurant.primaryColor}
         navItems={OWNER_NAV_ITEMS}
       />
-      <OwnerExportWorkspace restaurantName={auth.membership.restaurant.name} />
+      {allowed ? (
+        <OwnerExportWorkspace restaurantName={auth.membership.restaurant.name} />
+      ) : (
+        <PlanLockedView
+          featureName="Data Export & Business Reports"
+          requiredPlan="Growth Plan"
+          currentPlanName={limits.planName}
+          description="Downloadable CSV/Excel/PDF business reports and complete order history exports are unlocked starting from the Growth Plan."
+        />
+      )}
     </div>
   );
 }

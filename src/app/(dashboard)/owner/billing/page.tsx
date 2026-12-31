@@ -4,6 +4,8 @@ import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { BillingSettingsWorkspace } from "@/components/owner/BillingSettingsWorkspace";
 import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
+import { PlanLockedView } from "@/components/owner/PlanLockedView";
+import { getRestaurantPlanLimits } from "@/lib/billing/planLimits";
 import {
   decryptGatewaySecret,
   maskSecretTail,
@@ -20,6 +22,27 @@ async function OwnerBillingContent() {
   const auth = await requireRestaurantRolePage(["owner"]);
   const restaurantId = auth.membership.restaurantId;
   const admin = createAdminSupabaseClient();
+  const planLimits = await getRestaurantPlanLimits(restaurantId);
+  if (planLimits.featureFlags.billing_invoices === false) {
+    return (
+      <div className="min-h-screen bg-slate-50">
+        <DashboardHeader
+          title={auth.membership.restaurant.name}
+          subtitle="Direct Payment Gateway (BYOK), Billing & Tax Settings"
+          userName={auth.fullName}
+          roleBadge="OWNER"
+          accentColor={auth.membership.restaurant.primaryColor}
+          navItems={OWNER_NAV_ITEMS}
+        />
+        <PlanLockedView
+          featureName="Billing, Tax Invoices & Payment Gateway"
+          requiredPlan="Growth Plan"
+          currentPlanName={planLimits.planName}
+          description="Advanced Billing, GST/Tax Invoice Management, and Direct Online Payment Gateway setup are included in Growth, Pro & Enterprise Plans."
+        />
+      </div>
+    );
+  }
 
   const [restRes, settingsRes, billsRes] = await Promise.all([
     admin
