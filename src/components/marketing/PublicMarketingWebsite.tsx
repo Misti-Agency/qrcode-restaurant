@@ -654,18 +654,17 @@ export function PublicMarketingWebsite({
                                 : " /mo"}
                           </span>
                         </p>
-                        {billingCycle === "yearly" &&
-                          plan.pricing.yearlySavingsAmount > 0 && (
+                        {billingCycle === "yearly" && !plan.isCustomPricing && plan.pricing.yearlySavingsAmount > 0 && (
                             <p className="mt-1 text-xs font-extrabold text-emerald-700">
                               Save {formatPlanPrice(plan, plan.pricing.yearlySavingsAmount)} / year (
                               {plan.pricing.yearlySavingsPercent}% off)
                             </p>
                           )}
-                        {plan.isCustomPricing && country === "IN" && (
-                          <p className="mt-1 text-xs font-bold text-blue-700">
-                            Starting price &bull; Custom multi-branch quotes
-                          </p>
-                        )}
+                        {plan.isCustomPricing && (
+    <p className="mt-1 text-xs font-bold text-blue-700">
+      Tailored multi-branch pricing
+    </p>
+  )}
                       </>
                     )}
                     <p className="mt-1 text-[10px] font-bold uppercase text-slate-400">
