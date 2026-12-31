@@ -633,13 +633,13 @@ export function PublicMarketingWebsite({
                   </p>
 
                   <div className="mt-5 rounded-2xl bg-slate-50 p-4">
-                    {plan.isCustomPricing && country !== "IN" ? (
+                    {plan.isCustomPricing ? (
                       <>
                         <p className="text-3xl font-black text-slate-900">
                           Custom
                         </p>
                         <p className="mt-1 text-xs font-semibold text-blue-700">
-                          Tailored multi-branch international pricing
+                          Tailored multi-branch pricing
                         </p>
                       </>
                     ) : (
