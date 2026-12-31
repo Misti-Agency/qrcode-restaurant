@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { requireRestaurantRolePage } from "@/lib/auth/guards";
 import { DashboardHeader } from "@/components/dashboard/DashboardHeader";
 import { OwnerSupportWorkspace } from "@/components/owner/OwnerSupportWorkspace";
+import { OwnerLiveChatWorkspace } from "@/components/owner/OwnerLiveChatWorkspace";
 import { OWNER_NAV_ITEMS } from "@/lib/navigation/ownerNav";
 
 export const dynamic = "force-dynamic";
@@ -18,6 +19,7 @@ async function OwnerSupportContent() {
         accentColor={auth.membership.restaurant.primaryColor}
         navItems={OWNER_NAV_ITEMS}
       />
+      <OwnerLiveChatWorkspace />
       <OwnerSupportWorkspace />
     </div>
   );

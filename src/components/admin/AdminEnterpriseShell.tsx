@@ -20,6 +20,7 @@ import {
   LayoutDashboard,
   LifeBuoy,
   Megaphone,
+  MessageCircle,
   Link2,
   Lock,
   LogOut,
@@ -96,6 +97,7 @@ const NAV_SECTIONS = [
     items: [
       { label: "Support CRM & Read-Only View", href: "/admin/support", icon: LifeBuoy, exact: false },
       { label: "Owner Notifications", href: "/admin/notifications", icon: Megaphone, exact: false },
+      { label: "Live Owner Chat", href: "/admin/live-chat", icon: MessageCircle, exact: false },
       { label: "Domains & White-Label", href: "/admin/domains", icon: Link2, exact: false },
       { label: "Growth, Leads & Referrals", href: "/admin/growth", icon: TrendingUp, exact: false },
     ],
