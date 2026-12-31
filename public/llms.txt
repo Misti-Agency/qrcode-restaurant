@@ -1,0 +1,26 @@
+# Misti QR Cafe — Global QR Restaurant Ordering, Live Kitchen KDS & Billing SaaS
+
+> Built by Misti Agency (Surat, Gujarat, India). Official website: https://mistiqrcafe.vercel.app
+
+Misti QR Cafe is a zero-commission QR code menu, live kitchen display (KDS), waiter/cashier POS, and direct-to-bank restaurant billing SaaS platform for cafes, restaurants, food courts, and multi-branch hospitality chains in India and worldwide.
+
+## Core Value Proposition
+- **0% Food-Order Commission:** Restaurant customer payments go 100% directly into the restaurant's own bank account via their own Razorpay, Stripe, UPI, or Cash counter. Misti Agency only charges a flat SaaS subscription.
+- **52+ Languages:** Instant multilingual digital QR menus for local and international diners.
+- **Anti-Prank Security:** Built-in OTP and GPS verification to block fake table orders.
+- **Real-Time Operations:** Instant sync between Table QR Menu, Kitchen KDS, Waiter Monitor, Cashier Billing, and Owner Analytics.
+- **Multi-Currency Pricing:** Supports INR, USD, GBP, AED, EUR, RUB, CAD, and AUD.
+
+## Pricing Plans (India - INR)
+- **Starter Plan:** ₹699/month or ₹6,990/year (1 branch, up to 15 tables/QR codes, digital menu, QR ordering, live order dashboard).
+- **Growth Plan (Popular):** ₹1,499/month or ₹14,990/year (Unlimited tables/QR codes, Kitchen KOT/KDS, GST billing & invoices, staff roles, data exports, priority support).
+- **Pro Plan:** ₹2,499/month or ₹24,990/year (Advanced analytics, customer CRM, granular staff permissions, detailed business reports).
+- **Enterprise Plan:** Custom pricing (Multiple restaurant branches, centralized dashboard & menu control, branch-wise reports, dedicated support).
+- **Free Trial:** 14-day free trial available with no credit card required.
+
+## Contact & Company
+- **Company:** Misti Agency
+- **Product:** Misti QR Cafe
+- **Location:** Surat, Gujarat, India
+- **Website:** https://mistiqrcafe.vercel.app
+- **Email:** agencymisti@gmail.com
