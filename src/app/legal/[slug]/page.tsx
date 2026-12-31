@@ -57,7 +57,7 @@ export default async function PublicLegalDocumentPage(props: {
                 {profile.companyName || "Misti Agency"}
               </p>
               <p className="text-[11px] text-cyan-300">
-                {profile.productName || "Misti Orders"} &bull; Legal &amp; Compliance
+                {profile.productName || "Misti QR Cafe"} &bull; Legal &amp; Compliance
               </p>
             </div>
           </div>

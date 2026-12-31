@@ -19,7 +19,6 @@ import {
   ShieldCheck,
   Sparkles,
   Star,
-  Utensils,
   Zap,
 } from "lucide-react";
 import { SubscribeCheckoutModal } from "@/components/marketing/SubscribeCheckoutModal";
@@ -202,11 +201,11 @@ export function PublicMarketingWebsite({
   const trialDays = data?.trial?.trialDays || 14;
 
   // Pre-filled Free Trial Email (Subject + Body ready — visitor only clicks Send!)
-  const trialSubject = `Free Trial Request (${trialDays} Days) — Misti Orders QR Restaurant Software`;
+  const trialSubject = `Free Trial Request (${trialDays} Days) — Misti QR Cafe QR Restaurant Software`;
   const trialBody = [
     "Hello Misti Agency Team,",
     "",
-    `I would like to start the ${trialDays}-Day Free Trial of Misti Orders QR Restaurant Software for my restaurant.`,
+    `I would like to start the ${trialDays}-Day Free Trial of Misti QR Cafe QR Restaurant Software for my restaurant.`,
     "",
     "Here are my details:",
     "- Restaurant / Cafe Name: ",
@@ -268,12 +267,10 @@ export function PublicMarketingWebsite({
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6">
           <Link href="/" className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-gradient-to-br from-blue-600 to-cyan-500 text-white shadow-sm">
-              <Utensils className="h-5 w-5" />
-            </div>
+            <img src="/logo.png" alt="Misti QR Cafe Logo" className="h-10 w-10 rounded-xl bg-white object-contain p-0.5 shadow-sm ring-1 ring-slate-200" />
             <div>
               <p className="text-sm font-black tracking-tight text-slate-900">
-                MISTI ORDERS
+                MISTI QR CAFE
               </p>
               <p className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
                 by Misti Agency
@@ -410,7 +407,7 @@ export function PublicMarketingWebsite({
             All-In-One Restaurant OS
           </span>
           <h2 className="mt-3 text-3xl font-black tracking-tight text-slate-900 sm:text-4xl">
-            Everything Inside Misti Orders Software
+            Everything Inside Misti QR Cafe Software
           </h2>
           <p className="mt-2 text-sm text-slate-600">
             Built for cafes, fine dining, fast food, and multi-branch chains
@@ -767,14 +764,17 @@ export function PublicMarketingWebsite({
       {/* FOOTER WITH LEGAL LINKS FOR GATEWAY KYC APPROVAL */}
       <footer className="border-t border-slate-800 bg-[#070c16] px-4 py-10 text-xs text-slate-400 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
-          <div>
+          <div className="flex items-center gap-3">
+            <img src="/logo.png" alt="Misti QR Cafe" className="h-10 w-10 rounded-xl bg-white object-contain p-1" />
+            <div>
             <p className="font-black text-white">
-              MISTI ORDERS &bull; Powered by Misti Agency
+              MISTI QR CAFE &bull; Powered by Misti Agency
             </p>
             <p className="mt-1 text-[11px] text-slate-500">
               {data?.contact?.registeredAddress || "Surat, Gujarat, India"} &bull;{" "}
               {supportEmail}
             </p>
+          </div>
           </div>
 
           <div className="flex flex-wrap gap-5 font-semibold">

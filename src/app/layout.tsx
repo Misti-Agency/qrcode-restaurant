@@ -27,7 +27,7 @@ const notoDevanagari = Noto_Sans_Devanagari({
 });
 
 export const metadata: Metadata = {
-  title: "Misti Orders — QR Restaurant Ordering Platform",
+  title: "Misti QR Cafe — QR Restaurant Ordering Platform",
   description:
     "Simple, fast, multi-restaurant QR food ordering with live cashier, kitchen, and waiter dashboards.",
   manifest: "/manifest.json",

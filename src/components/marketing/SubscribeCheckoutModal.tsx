@@ -160,7 +160,7 @@ export function SubscribeCheckoutModal({
           key: data.keyId,
           amount: data.amountMinor,
           currency: data.currencyCode,
-          name: "Misti Agency — Misti Orders",
+          name: "Misti Agency — Misti QR Cafe",
           description: `${plan.name} (${billingCycle.toUpperCase()})`,
           order_id: data.orderId,
           prefill: {
@@ -267,7 +267,7 @@ export function SubscribeCheckoutModal({
                 Payment Verified &amp; Account Live!
               </h3>
               <p className="text-xs text-slate-600">
-                Your private Misti Orders workspace has been created automatically.
+                Your private Misti QR Cafe workspace has been created automatically.
               </p>
 
               <div className="grid gap-2 rounded-2xl bg-slate-50 p-4 text-left text-xs sm:grid-cols-2">

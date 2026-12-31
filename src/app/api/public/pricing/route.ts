@@ -213,7 +213,7 @@ export async function GET(request: Request) {
         activePlatformGateways: activeGateways,
         contact: profileRes.data?.setting_value || {
           companyName: "Misti Agency",
-          productName: "Misti Orders",
+          productName: "Misti QR Cafe",
           supportEmail: "agencymisti@gmail.com",
           supportPhone: "",
           supportWhatsapp: "",

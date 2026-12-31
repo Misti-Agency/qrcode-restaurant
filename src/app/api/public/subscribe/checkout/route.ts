@@ -313,7 +313,7 @@ export async function POST(request: Request) {
     form.append("line_items[0][price_data][unit_amount]", String(amountMinor));
     form.append(
       "line_items[0][price_data][product_data][name]",
-      `Misti Orders — ${plan.name} (${d.billingCycle.toUpperCase()})`
+      `Misti QR Cafe — ${plan.name} (${d.billingCycle.toUpperCase()})`
     );
     form.append("metadata[draft_id]", draft.id);
 
