@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -25,10 +25,13 @@ import {
   Menu,
   PlusCircle,
   Receipt,
+  Scale,
   Server,
+  Settings,
   Shield,
   ShieldCheck,
   TrendingUp,
+  User,
   X,
 } from "lucide-react";
 
@@ -37,6 +40,21 @@ interface AdminEnterpriseShellProps {
   adminEmail: string;
   children: React.ReactNode;
 }
+
+const ADMIN_LANGUAGES = [
+  { code: "en", label: "EN", rtl: false },
+  { code: "gu", label: "ગુજરાતી", rtl: false },
+  { code: "hi", label: "हिन्दी", rtl: false },
+  { code: "ar", label: "العربية (RTL)", rtl: true },
+  { code: "ru", label: "Русский", rtl: false },
+  { code: "es", label: "Español", rtl: false },
+  { code: "fr", label: "Français", rtl: false },
+  { code: "de", label: "Deutsch", rtl: false },
+  { code: "zh", label: "中文", rtl: false },
+  { code: "ja", label: "日本語", rtl: false },
+  { code: "pt", label: "Português", rtl: false },
+  { code: "it", label: "Italiano", rtl: false },
+];
 
 const NAV_SECTIONS = [
   {
@@ -58,7 +76,7 @@ const NAV_SECTIONS = [
   {
     title: "BUSINESS MANAGEMENT",
     items: [
-      { label: "Subscriptions & Invoices", href: "/admin/subscriptions", icon: Layers, exact: false },
+      { label: "Subscriptions & Pricing", href: "/admin/subscriptions", icon: Layers, exact: false },
       { label: "Dual Payment Gateways", href: "/admin/gateways", icon: CreditCard, exact: false },
       { label: "Tax & Invoice Center", href: "/admin/tax-invoices", icon: Receipt, exact: false },
       { label: "Global Analytics", href: "/admin/analytics", icon: BarChart3, exact: false },
@@ -91,6 +109,14 @@ const NAV_SECTIONS = [
       { label: "Activity Monitor", href: "/admin#activities", icon: Activity, exact: false },
     ],
   },
+  {
+    title: "ADMINISTRATION",
+    items: [
+      { label: "Legal & Compliance", href: "/admin/legal-compliance", icon: Scale, exact: false },
+      { label: "General Settings", href: "/admin/settings", icon: Settings, exact: false },
+      { label: "Admin Profile", href: "/admin/profile", icon: User, exact: false },
+    ],
+  },
 ];
 
 export function AdminEnterpriseShell({
@@ -102,6 +128,28 @@ export function AdminEnterpriseShell({
   const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [langCode, setLangCode] = useState("en");
+
+  useEffect(() => {
+    try {
+      const saved = window.localStorage.getItem("misti_admin_lang");
+      if (saved) setLangCode(saved);
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  const currentLang =
+    ADMIN_LANGUAGES.find((l) => l.code === langCode) || ADMIN_LANGUAGES[0];
+
+  function handleLanguageChange(nextCode: string) {
+    setLangCode(nextCode);
+    try {
+      window.localStorage.setItem("misti_admin_lang", nextCode);
+    } catch {
+      // ignore
+    }
+  }
 
   async function handleLogout() {
     setLoggingOut(true);
@@ -183,22 +231,22 @@ export function AdminEnterpriseShell({
       </nav>
 
       <div className="border-t border-slate-800 p-4">
-        <div className="rounded-xl border border-slate-800 bg-slate-900/80 p-2.5">
-          <p className="text-[10px] font-extrabold uppercase tracking-wider text-cyan-400">
-            Enterprise Rollout
+        <div className="rounded-xl border border-emerald-900/70 bg-emerald-950/50 p-2.5">
+          <p className="text-[10px] font-extrabold uppercase tracking-wider text-emerald-400">
+            Production Ready
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-slate-300">
-            Phase 5 Active &bull; RBAC, Security &amp; Health
+            All 6 Phases Complete &bull; Enterprise SaaS
           </p>
         </div>
 
         <div className="mt-3 flex items-center justify-between gap-2">
-          <div className="min-w-0">
+          <Link href="/admin/profile" className="min-w-0 hover:opacity-80">
             <p className="truncate text-xs font-extrabold text-white">
               {adminName}
             </p>
             <p className="truncate text-[10px] text-slate-400">{adminEmail}</p>
-          </div>
+          </Link>
           <button
             type="button"
             disabled={loggingOut}
@@ -214,7 +262,10 @@ export function AdminEnterpriseShell({
   );
 
   return (
-    <div className="flex min-h-screen bg-slate-50">
+    <div
+      className="flex min-h-screen bg-slate-50"
+      dir={currentLang.rtl ? "rtl" : "ltr"}
+    >
       <aside className="hidden w-64 shrink-0 lg:block">
         <div className="sticky top-0 h-screen">{sidebarContent}</div>
       </aside>
@@ -249,13 +300,28 @@ export function AdminEnterpriseShell({
             </div>
           </div>
 
-          <Link
-            href="/admin/restaurants/new"
-            className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700"
-          >
-            <PlusCircle className="h-3.5 w-3.5" />
-            New Restaurant
-          </Link>
+          <div className="flex items-center gap-2">
+            <select
+              aria-label="Admin Display Language"
+              value={langCode}
+              onChange={(e) => handleLanguageChange(e.target.value)}
+              className="rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-bold text-slate-700 outline-none"
+            >
+              {ADMIN_LANGUAGES.map((l) => (
+                <option key={l.code} value={l.code}>
+                  {l.label}
+                </option>
+              ))}
+            </select>
+
+            <Link
+              href="/admin/restaurants/new"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-blue-600 px-3.5 py-2 text-xs font-extrabold text-white shadow-xs hover:bg-blue-700"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">New Restaurant</span>
+            </Link>
+          </div>
         </header>
 
         <div className="flex-1 p-4 lg:p-6">{children}</div>

@@ -1,3 +1,4 @@
+import { checkRateLimit } from "@/lib/security/rateLimiter";
 import { NextResponse } from "next/server";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 
@@ -12,6 +13,11 @@ interface CountryPriceEntry {
 
 export async function GET(request: Request) {
   try {
+    const rlIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const rl = checkRateLimit({ key: "pub_pricing:" + rlIp, limit: 120, windowMs: 60000 });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests. Please wait a moment and try again." }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } });
+    }
     const { searchParams } = new URL(request.url);
     const countryParam = (searchParams.get("country") || "IN")
       .trim()

@@ -1,3 +1,4 @@
+import { checkRateLimit } from "@/lib/security/rateLimiter";
 import { NextResponse } from "next/server";
 import { getClientIpFromHeaders } from "@/lib/audit";
 import {
@@ -7,6 +8,11 @@ import {
 
 export async function POST(request: Request) {
   try {
+    const rlIp = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+    const rl = checkRateLimit({ key: "pub_reg:" + rlIp, limit: 10, windowMs: 60000 });
+    if (!rl.allowed) {
+      return NextResponse.json({ error: "Too many requests. Please wait a moment and try again." }, { status: 429, headers: { "Retry-After": String(rl.retryAfterSeconds) } });
+    }
     const body = await request.json();
     const parsed = fullRestaurantWizardSchema.safeParse({
       ...body,

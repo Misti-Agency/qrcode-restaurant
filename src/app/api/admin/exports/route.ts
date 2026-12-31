@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireSuperAdminApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { hasAdminPermission } from "@/lib/admin/rbac";
 import {
   EXPORT_REPORT_TYPES,
   generateRestaurantExport,
@@ -66,6 +67,12 @@ export async function POST(request: Request) {
     }
 
     const d = parsed.data;
+    const sensitiveTypes = new Set(["financial_report", "payment_history", "refund_history", "tax_invoice_records", "audit_logs", "complete_business_history"]);
+    const reqFlag = sensitiveTypes.has(d.reportType) ? "can_export_sensitive" : "can_export";
+    const allowedExport = await hasAdminPermission(guard.auth.userId, reqFlag);
+    if (!allowedExport) {
+      return NextResponse.json({ error: "Your admin role lacks authorization for this export type." }, { status: 403 });
+    }
     const filters = {
       dateFrom: d.dateFrom || null,
       dateTo: d.dateTo || null,

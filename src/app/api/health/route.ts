@@ -1,21 +1,43 @@
 import { NextResponse } from "next/server";
+import { createAdminSupabaseClient } from "@/lib/supabase/admin";
+
+export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const hasSupabaseUrl = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL);
-  const hasSupabaseAnon = Boolean(process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
-  const hasServiceRole = Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY);
-  const hasSessionSecret = Boolean(process.env.SESSION_SIGNING_SECRET);
+  const start = Date.now();
+  try {
+    const admin = createAdminSupabaseClient();
+    const { error } = await admin
+      .from("restaurants")
+      .select("id", { count: "exact", head: true });
 
-  return NextResponse.json({
-    app: "Misti Orders",
-    status: "ok",
-    phase: 0,
-    env: {
-      supabaseUrl: hasSupabaseUrl,
-      supabaseAnonKey: hasSupabaseAnon,
-      serviceRoleKey: hasServiceRole,
-      sessionSecret: hasSessionSecret,
-    },
-    timestamp: new Date().toISOString(),
-  });
+    const dbLatencyMs = Date.now() - start;
+
+    if (error) {
+      return NextResponse.json(
+        {
+          ok: false,
+          status: "degraded",
+          database: "unreachable",
+          latencyMs: dbLatencyMs,
+          timestamp: new Date().toISOString(),
+        },
+        { status: 503 }
+      );
+    }
+
+    return NextResponse.json({
+      ok: true,
+      service: "Misti Agency — Misti Orders SaaS",
+      status: "operational",
+      database: "healthy",
+      latencyMs: dbLatencyMs,
+      timestamp: new Date().toISOString(),
+    });
+  } catch {
+    return NextResponse.json(
+      { ok: false, status: "error", timestamp: new Date().toISOString() },
+      { status: 503 }
+    );
+  }
 }
