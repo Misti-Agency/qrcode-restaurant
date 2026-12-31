@@ -3,6 +3,7 @@ import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
 import { createAdminSupabaseClient } from "@/lib/supabase/admin";
 import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
+import { checkFeatureAccess } from "@/lib/billing/planLimits";
 import {
   generateRestaurantExport,
   type ExportFormat,
@@ -66,6 +67,10 @@ export async function POST(request: Request) {
 
     const d = parsed.data;
     const restaurantId = guard.auth.membership.restaurantId;
+    const exportGate = await checkFeatureAccess(restaurantId, "data_export", "Data Export");
+    if (!exportGate.allowed) {
+      return NextResponse.json({ error: exportGate.error }, { status: 403 });
+    }
     const filters = {
       dateFrom: d.dateFrom || null,
       dateTo: d.dateTo || null,

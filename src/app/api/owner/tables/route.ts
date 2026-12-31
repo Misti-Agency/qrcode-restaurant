@@ -1,3 +1,4 @@
+import { checkTableLimit } from "@/lib/billing/planLimits";
 import { NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -53,6 +54,10 @@ export async function POST(request: Request) {
   try {
     const body = await request.json();
     const restaurantId = guard.auth.membership.restaurantId;
+    const tableGate = await checkTableLimit(restaurantId, 1);
+    if (!tableGate.allowed) {
+      return NextResponse.json({ error: tableGate.error }, { status: 403 });
+    }
     const admin = createAdminSupabaseClient();
 
     // Load existing table numbers & max sort order

@@ -7,11 +7,12 @@ import { getClientIpFromHeaders, writeAuditLog } from "@/lib/audit";
 const assignSchema = z.object({
   restaurantId: z.string().uuid("Select a valid restaurant."),
   planId: z.string().uuid("Select a valid plan."),
+  selectedCycle: z.enum(["trial", "monthly", "yearly", "custom"]).default("monthly"),
   eventType: z
     .enum(["created", "upgraded", "downgraded", "renewed", "grace_period", "cancelled", "suspended"])
     .default("created"),
   billingCurrency: z.string().trim().min(3).max(5),
-  customPriceMajor: z.number().min(0).max(1000000).optional(),
+  customPriceMajor: z.number().min(0).max(10000000).optional(),
   couponCode: z.string().trim().toUpperCase().optional().nullable(),
   periodDays: z.number().int().min(1).max(730).default(30),
   graceDays: z.number().int().min(0).max(60).default(5),
@@ -56,15 +57,25 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Plan not found." }, { status: 404 });
     }
 
+    const defaultMinor =
+      d.selectedCycle === "trial"
+        ? 0
+        : d.selectedCycle === "yearly"
+          ? Number(plan.yearly_price_minor ?? plan.monthly_price_minor * 12) || 0
+          : Number(plan.monthly_price_minor ?? plan.base_price_minor) || 0;
+
     const subtotalMinor =
-      d.customPriceMajor !== undefined
-        ? Math.round(d.customPriceMajor * 100)
-        : Number(plan.base_price_minor) || 0;
+      d.selectedCycle === "trial"
+        ? 0
+        : d.customPriceMajor !== undefined
+          ? Math.round(d.customPriceMajor * 100)
+          : defaultMinor;
 
     let discountMinor = 0;
+    let appliedCouponId: string | null = null;
     let appliedCouponCode: string | null = null;
 
-    if (d.couponCode) {
+    if (d.couponCode && subtotalMinor > 0) {
       const { data: coupon } = await admin
         .from("coupons")
         .select("*")
@@ -74,7 +85,19 @@ export async function POST(request: Request) {
 
       if (!coupon) {
         return NextResponse.json(
-          { error: `Coupon "${d.couponCode}" is invalid or inactive.` },
+          { error: `Coupon "${d.couponCode}" is invalid or disabled.` },
+          { status: 400 }
+        );
+      }
+      if (
+        coupon.applies_to_cycle &&
+        coupon.applies_to_cycle !== "any" &&
+        coupon.applies_to_cycle !== d.selectedCycle
+      ) {
+        return NextResponse.json(
+          {
+            error: `Coupon "${d.couponCode}" applies only to ${coupon.applies_to_cycle.toUpperCase()} billing.`,
+          },
           { status: 400 }
         );
       }
@@ -89,11 +112,12 @@ export async function POST(request: Request) {
         coupon.redemption_count >= coupon.max_redemptions
       ) {
         return NextResponse.json(
-          { error: `Coupon "${d.couponCode}" reached max redemptions.` },
+          { error: `Coupon "${d.couponCode}" has reached its ${coupon.max_redemptions}-restaurant limit.` },
           { status: 400 }
         );
       }
 
+      appliedCouponId = coupon.id;
       appliedCouponCode = coupon.code;
       if (coupon.discount_type === "percent") {
         discountMinor = Math.round(
@@ -129,39 +153,42 @@ export async function POST(request: Request) {
           ? "suspended"
           : d.eventType === "grace_period"
             ? "past_due"
-            : plan.billing_cycle === "free_trial"
+            : d.selectedCycle === "trial"
               ? "trialing"
               : "active";
 
-    const mappedCycle =
-      plan.billing_cycle === "free_trial" ? "trial" : plan.billing_cycle;
-    const mappedCode =
-      plan.billing_cycle === "free_trial" ? "free_trial" : plan.billing_cycle;
-
+    // Immutable agreement snapshot so future plan price changes NEVER alter this agreement
     const agreementSnapshot = {
       planCode: plan.plan_code,
       planName: plan.name,
-      billingCycle: plan.billing_cycle,
+      billingCycle: d.selectedCycle,
       currency: d.billingCurrency.toUpperCase(),
       subtotalMinor,
       discountMinor,
       netMinor,
       couponCode: appliedCouponCode,
-      maxBranches: plan.max_branches,
-      maxTables: plan.max_tables,
+      maxBranches: plan.max_branches ?? null,
+      maxTables: plan.max_tables ?? null,
+      maxStaff: plan.max_staff ?? null,
+      featureFlags: plan.feature_flags || {},
+      autoChargeAfterTrial: false,
       agreedAt: nowIso,
     };
 
     const subPayload = {
       restaurant_id: d.restaurantId,
       plan_id: plan.id,
-      plan_code: mappedCode,
-      plan_name: plan.name,
-      billing_cycle: mappedCycle,
+      plan_code: plan.plan_code,
+      plan_name:
+        d.selectedCycle === "trial"
+          ? `${plan.name} (${d.periodDays}-Day Free Trial)`
+          : plan.name,
+      billing_cycle: d.selectedCycle,
       billing_currency: d.billingCurrency.toUpperCase(),
       price_minor: netMinor,
       coupon_code: appliedCouponCode,
       discount_minor: discountMinor,
+      auto_renew: d.selectedCycle === "trial" ? false : true,
       status: mappedStatus,
       starts_at: nowIso,
       current_period_end: periodEndIso,
@@ -193,16 +220,31 @@ export async function POST(request: Request) {
       restaurant_id: d.restaurantId,
       event_type: d.eventType,
       previous_plan: prevSub?.plan_name || null,
-      new_plan: plan.name,
+      new_plan: subPayload.plan_name,
       currency_code: d.billingCurrency.toUpperCase(),
       price_minor: netMinor,
       notes: d.notes || null,
       actor_id: guard.auth.userId,
     });
 
-    // Optional: Generate Misti Agency SaaS Subscription Invoice + Payment record
+    // Store coupon usage & discount history
+    if (appliedCouponCode) {
+      await admin.from("coupon_usage_history").insert({
+        coupon_id: appliedCouponId,
+        coupon_code: appliedCouponCode,
+        restaurant_id: d.restaurantId,
+        subscription_id: savedSub.id,
+        currency_code: d.billingCurrency.toUpperCase(),
+        original_minor: subtotalMinor,
+        discount_minor: discountMinor,
+        final_minor: netMinor,
+        applied_by: guard.auth.userId,
+      });
+    }
+
+    // Record separate Misti Agency SaaS Subscription Invoice if paid
     let paymentRecord = null;
-    if (d.recordPaidInvoiceNow && netMinor > 0) {
+    if (d.recordPaidInvoiceNow && netMinor > 0 && d.selectedCycle !== "trial") {
       const taxMinor = Math.round((netMinor * d.taxPercent) / 100);
       const totalMinor = netMinor + taxMinor;
       const invNum = `MST-SUB-${now.getUTCFullYear()}${String(
@@ -226,7 +268,11 @@ export async function POST(request: Request) {
           gateway_provider: d.gatewayProvider || "manual_bank",
           gateway_reference: d.gatewayReference || null,
           paid_at: nowIso,
-          notes: d.notes || `${plan.name} subscription payment`,
+          notes:
+            d.notes ||
+            `${plan.name} (${d.selectedCycle.toUpperCase()})${
+              appliedCouponCode ? ` • Coupon ${appliedCouponCode}` : ""
+            }`,
         })
         .select("*")
         .single();
@@ -241,7 +287,8 @@ export async function POST(request: Request) {
       entityType: "subscription",
       entityId: savedSub.id,
       metadata: {
-        planName: plan.name,
+        planCode: plan.plan_code,
+        cycle: d.selectedCycle,
         currency: d.billingCurrency.toUpperCase(),
         netMinor,
         couponCode: appliedCouponCode,

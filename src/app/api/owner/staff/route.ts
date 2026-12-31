@@ -1,3 +1,4 @@
+import { checkStaffLimit } from "@/lib/billing/planLimits";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireRestaurantRoleApi } from "@/lib/auth/guards";
@@ -60,6 +61,10 @@ export async function POST(request: Request) {
 
     const input = parsed.data;
     const restaurantId = guard.auth.membership.restaurantId;
+    const staffGate = await checkStaffLimit(restaurantId);
+    if (!staffGate.allowed) {
+      return NextResponse.json({ error: staffGate.error }, { status: 403 });
+    }
     const admin = createAdminSupabaseClient();
 
     // Check permanent reserved_usernames table (active, changed & deleted)
