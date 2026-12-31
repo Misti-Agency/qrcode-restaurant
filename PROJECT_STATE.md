@@ -12,3 +12,9 @@
     - Public Legal & Compliance Pages (`/legal/privacy`, `/legal/terms`, `/legal/refund-policy`, `/legal/contact`) + Super Admin Publisher (`/admin/legal-compliance`) ready for Razorpay & Stripe Live KYC approval.
     - General Platform Settings (`/admin/settings`), Admin Profile & Password Rotation (`/admin/profile`), and Live 12-Language / Arabic RTL Switcher in the Admin Header.
     - Production Security Hardening: Rate Limiter (`rateLimiter.ts`) on public endpoints, `can_export_sensitive` RBAC enforcement on exports, HTTP Security Headers in `next.config`, and `/api/health` uptime endpoint.
+
+## Public Marketing & Live Currency Pricing Website (`/`)
+- Added Public Marketing Website on `/` (`PublicMarketingWebsite.tsx` + `SubscribeCheckoutModal.tsx`) while keeping the main restaurant software (`/login`, `/owner`, `/cashier`, `/kitchen`, `/waiter`, `/admin`) private for approved clients only.
+- Live Hourly Currency Exchange Rates (`src/lib/billing/liveExchangeRates.ts` + upgraded `GET /api/public/pricing`): India uses local DB INR pricing (`₹699 / ₹1,499 / ₹2,499 / ₹4,999+`), USA uses international USD base (`$19 / $39 / $69 / Custom`), and all other international countries recalculate dynamically every hour using live FX rates (`open.er-api.com` with Supabase `exchange_rates` fallback).
+- Pre-filled Free Trial Email button (`mailto:agencymisti@gmail.com` + Gmail Web & Copy Email helpers).
+- Direct Subscription Checkout & Auto-Activation (`POST /api/public/subscribe/checkout` + `POST /api/public/subscribe/verify`) using Misti Agency Domain A gateways (Razorpay/Stripe) + instant Telegram Bot notifications (`src/lib/notifications/telegram.ts`).
