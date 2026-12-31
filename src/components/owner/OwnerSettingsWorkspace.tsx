@@ -431,20 +431,35 @@ export function OwnerSettingsWorkspace({
             data={salesAnalytics}
             currencySymbol={currencySymbol}
           />
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs font-semibold text-slate-500">Menu Manager</p>
-              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 3</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs font-semibold text-slate-500">Tables &amp; QR PDF</p>
-              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 4</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs font-semibold text-slate-500">Daily CSV Reports</p>
-              <p className="mt-1 text-sm font-bold text-slate-900">Coming in Phase 8</p>
-            </div>
-          </div>
+          <div className="grid gap-4 sm:grid-cols-3">
+        <a
+          href="/owner/menu"
+          className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/40"
+        >
+          <p className="text-xs font-semibold text-slate-500">Menu Manager</p>
+          <p className="mt-1 text-sm font-bold text-slate-900 group-hover:text-orange-600">
+            Manage Menu &amp; 52+ Languages &rarr;
+          </p>
+        </a>
+        <a
+          href="/owner/tables"
+          className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/40"
+        >
+          <p className="text-xs font-semibold text-slate-500">Tables &amp; QR PDF</p>
+          <p className="mt-1 text-sm font-bold text-slate-900 group-hover:text-orange-600">
+            Generate Table QR Codes &rarr;
+          </p>
+        </a>
+        <a
+          href="/owner/exports"
+          className="group rounded-2xl border border-slate-200 bg-white p-4 shadow-2xs transition hover:border-orange-300 hover:bg-orange-50/40"
+        >
+          <p className="text-xs font-semibold text-slate-500">Daily CSV &amp; PDF Reports</p>
+          <p className="mt-1 text-sm font-bold text-slate-900 group-hover:text-orange-600">
+            Open Reports &amp; Exports &rarr;
+          </p>
+        </a>
+      </div>
         </div>
       ) : activeTab !== "staff" ? (
         <form

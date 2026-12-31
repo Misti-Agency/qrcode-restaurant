@@ -184,7 +184,7 @@ export function SalesAnalyticsSection({
             ))}
           </div>
           <p className="mt-3 text-[11px] text-slate-400">
-            Note: Sales figures update automatically from paid bills (IST timezone). True net profit requires expense tracking (planned post-MVP).
+            Note: Sales figures update automatically from paid bills (IST timezone). All figures sync live from settled bills.
           </p>
         </div>
 
