@@ -92,8 +92,8 @@ export function OwnerSettingsWorkspace({
   const [primaryColor, setPrimaryColor] = useState(restaurant.primary_color || "#ea580c");
   const [secondaryColor, setSecondaryColor] = useState(restaurant.secondary_color || "#0f172a");
   const [welcomeEn, setWelcomeEn] = useState(restaurant.welcome_message_en || "");
-  const [welcomeGu, setWelcomeGu] = useState(restaurant.welcome_message_gu || "");
-  const [welcomeHi, setWelcomeHi] = useState(restaurant.welcome_message_hi || "");
+  const [welcomeGu] = useState(restaurant.welcome_message_gu || "");
+  const [welcomeHi] = useState(restaurant.welcome_message_hi || "");
   const [openingSummary, setOpeningSummary] = useState(
     settings.opening_hours?.daily || "11:00 AM - 11:00 PM"
   );
@@ -547,7 +547,7 @@ export function OwnerSettingsWorkspace({
               <div className="grid gap-3 pt-2">
                 <div>
                   <label className="block text-sm font-medium text-slate-700">
-                    Welcome Message (English)
+                    Welcome Message
                   </label>
                   <input
                     type="text"
@@ -556,28 +556,8 @@ export function OwnerSettingsWorkspace({
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Welcome Message (Gujarati)
-                  </label>
-                  <input
-                    type="text"
-                    value={welcomeGu}
-                    onChange={(e) => setWelcomeGu(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="block text-sm font-medium text-slate-700">
-                    Welcome Message (Hindi)
-                  </label>
-                  <input
-                    type="text"
-                    value={welcomeHi}
-                    onChange={(e) => setWelcomeHi(e.target.value)}
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm"
-                  />
-                </div>
+                
+                
               </div>
             </div>
           )}
