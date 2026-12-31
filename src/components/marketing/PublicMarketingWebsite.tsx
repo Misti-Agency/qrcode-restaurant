@@ -180,7 +180,7 @@ export function PublicMarketingWebsite({
           .then((res) => {
             if (res.ok) {
               setStripeBanner(
-                `Payment Verified! Your Restaurant ID is ${res.restaurantCode} and Login ID is ${res.ownerUsername}. Check your Email/Telegram or visit /login.`
+                `Payment Verified! Your Restaurant ID is ${res.restaurantCode} and Login ID is ${res.ownerUsername}. Check your Email/WhatsApp or visit /login.`
               );
             } else {
               setStripeBanner(res.error || "Could not verify payment automatically. Please contact agencymisti@gmail.com.");
@@ -211,9 +211,9 @@ export function PublicMarketingWebsite({
     "- Restaurant / Cafe Name: ",
     "- City & Country: ",
     "- Total Tables: ",
-    "- WhatsApp / Telegram Number or Username: ",
+    "- WhatsApp / WhatsApp Number or Username: ",
     "",
-    "Please share my private demo/trial portal link and login credentials on Email & Telegram.",
+    "Please share my private demo/trial portal link and login credentials on Email & WhatsApp.",
     "",
     "Thank you!",
   ].join("\n");
@@ -355,7 +355,7 @@ export function PublicMarketingWebsite({
 
           {/* EMAIL HELPER BAR (FOR DESKTOP CHROME USERS WITHOUT MAIL APP) */}
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3 text-xs text-slate-400">
-            <span>No credit card required &bull; Private portal delivered via Telegram &amp; Email</span>
+            <span>No credit card required &bull; Private portal delivered via Email & WhatsApp &amp; Email</span>
             <span>&bull;</span>
             <a
               href={gmailTrialHref}
@@ -460,8 +460,8 @@ export function PublicMarketingWebsite({
               },
               {
                 step: "02",
-                title: "Receive Private Access on Telegram & Email",
-                desc: "Once confirmed, we deliver your private restaurant portal link, unique Login ID, and secure password setup link via Telegram and Email.",
+                title: "Receive Private Access on Email & WhatsApp",
+                desc: "Once confirmed, we deliver your private restaurant portal link, unique Login ID, and secure password setup link via Email & WhatsApp and Email.",
               },
               {
                 step: "03",
@@ -737,7 +737,7 @@ export function PublicMarketingWebsite({
             Click below to open a pre-filled email directly to{" "}
             <strong className="text-cyan-300">{supportEmail}</strong>. Just fill
             your restaurant name and hit Send—we will deliver your private
-            portal link &amp; credentials on Telegram and Email.
+            portal link &amp; credentials on WhatsApp and Email.
           </p>
 
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

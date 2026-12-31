@@ -57,7 +57,7 @@ export function SubscribeCheckoutModal({
   const [ownerFullName, setOwnerFullName] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
   const [ownerPhone, setOwnerPhone] = useState("");
-  const [telegramUsername, setTelegramUsername] = useState("");
+  const telegramUsername = "";
   const [city, setCity] = useState("");
   const [couponCode, setCouponCode] = useState(
     billingCycle === "yearly" ? defaultCoupon : ""
@@ -375,18 +375,8 @@ export function SubscribeCheckoutModal({
                     className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 text-sm"
                   />
                 </div>
-                <div>
-                  <label className="block font-bold text-slate-700">
-                    Telegram Username (For Private Link)
-                  </label>
-                  <input
-                    value={telegramUsername}
-                    onChange={(e) => setTelegramUsername(e.target.value)}
-                    placeholder="@yourusername"
-                    className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2.5 font-mono text-sm"
-                  />
-                </div>
-                <div>
+                
+                <div className="sm:col-span-2">
                   <label className="block font-bold text-slate-700">
                     City ({countryName})
                   </label>
